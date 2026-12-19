@@ -169,7 +169,7 @@ class BluesEnvironment:
     @staticmethod
     def is_on_beat(step: int) -> bool:
         """
-        Comprueba si un paso cae sobre un pulso de negra (no a contratiempo).
+        Comprueba si un paso cae sobre un pulso de negra (no a contratiempo/sincopado).
 
         Args:
             step: Paso temporal en corcheas (local o global).
