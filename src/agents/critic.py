@@ -126,6 +126,94 @@ class CriticAgent(BaseAgent):
 
         return len(errors) == 0, errors
 
+    def _harmony_score(self, phrase: Phrase, spec: PhraseSpec) -> float:
+        """
+        Evalúa pertenencia a escala, densidad de notas del acorde y anclaje en pulsos fuertes.
+
+        Args:
+            phrase: Frase melódica a evaluar.
+            spec: Especificación armónica y rítmica de la frase.
+
+        Returns:
+            Puntuación de armonía en [0.0, 1.0].
+        """
+        sounded = phrase.sounded_events
+        if not sounded:
+            return 0.0
+
+        in_scale = sum(
+            1
+            for e in sounded
+            if e.pitch is not None and is_scale_tone(e.pitch, spec.scale_pcs)
+        )
+        scale_ratio = in_scale / len(sounded)
+
+        chord_hits = sum(
+            1
+            for e in sounded
+            if e.pitch is not None
+            and is_chord_tone(e.pitch, spec.chords_by_step[e.start_step])
+        )
+        chord_ratio = chord_hits / len(sounded)
+
+        # Anclaje real en los pulsos fuertes de la frase (pasos 0, 4, 8, 12)
+        strong_steps = [
+            s for s in range(spec.num_steps) if BluesEnvironment.is_strong_beat(s)
+        ]
+        events_by_start = {e.start_step: e for e in sounded}
+
+        if strong_steps:
+            strong_hits = sum(
+                1
+                for s in strong_steps
+                if s in events_by_start
+                and events_by_start[s].pitch is not None
+                and is_chord_tone(events_by_start[s].pitch, spec.chords_by_step[s])
+            )
+            strong_anchor = strong_hits / len(strong_steps)
+        else:
+            strong_anchor = chord_ratio
+
+        return 0.25 * scale_ratio + 0.40 * chord_ratio + 0.35 * strong_anchor
+
+    def _coherence_score(self, phrase: Phrase, spec: PhraseSpec) -> float:
+        """
+        Evalúa la suavidad interválica premiando grados conjuntos frente a saltos amplios.
+
+        Args:
+            phrase: Frase melódica a evaluar.
+            spec: Especificación armónica y rítmica de la frase.
+
+        Returns:
+            Puntuación de coherencia melódica en [0.0, 1.0].
+        """
+        sounded = phrase.sounded_events
+        if not sounded:
+            return 0.0
+
+        pitches = [e.pitch for e in sounded if e.pitch is not None]
+        if spec.prev_pitch is not None:
+            pitches = [spec.prev_pitch] + pitches
+
+        if len(pitches) < 2:
+            return 0.5
+
+        interval_scores: list[float] = []
+        for a, b in zip(pitches, pitches[1:]):
+            diff = abs(b - a)
+            if 1 <= diff <= 3:
+                interval_scores.append(1.0)
+            elif 4 <= diff <= 5:
+                interval_scores.append(0.60)
+            elif 6 <= diff <= 7:
+                interval_scores.append(0.30)
+            elif diff == 0:
+                interval_scores.append(0.40)
+            else:
+                interval_scores.append(0.10)
+
+        return sum(interval_scores) / len(interval_scores)
+
     def evaluate(self, phrase: Phrase, spec: PhraseSpec) -> dict[str, float]:
         """
         Calcula el vector de 4 métricas musicales normalizadas en [0.0, 1.0].
@@ -149,53 +237,11 @@ class CriticAgent(BaseAgent):
                 "expressivity": 0.0,
             }
 
-        # 1. Armonía: pertenencia a escala + notas del acorde en tiempos fuertes
-        in_scale = sum(1 for e in sounded if is_scale_tone(e.pitch, spec.scale_pcs))
-        scale_ratio = in_scale / len(sounded)
-
-        strong_notes = [
-            e for e in sounded if BluesEnvironment.is_strong_beat(e.start_step)
-        ]
-        if strong_notes:
-            chord_hits = sum(
-                1
-                for e in strong_notes
-                if is_chord_tone(e.pitch, spec.chords_by_step[e.start_step])
-            )
-            chord_ratio = chord_hits / len(strong_notes)
-        else:
-            chord_hits = sum(
-                1
-                for e in sounded
-                if is_chord_tone(e.pitch, spec.chords_by_step[e.start_step])
-            )
-            chord_ratio = chord_hits / len(sounded)
-
-        harmony = 0.5 * scale_ratio + 0.5 * chord_ratio
+        # 1. Armonía: escala, notas del acorde y anclaje en tiempos fuertes
+        harmony = self._harmony_score(phrase, spec)
 
         # 2. Coherencia melódica: suavidad de intervalos entre notas consecutivas
-        pitches = [e.pitch for e in sounded if e.pitch is not None]
-        if spec.prev_pitch is not None:
-            pitches = [spec.prev_pitch] + pitches
-
-        if len(pitches) >= 2:
-            interval_scores: list[float] = []
-
-            for a, b in zip(pitches, pitches[1:]):
-                diff = abs(b - a)
-                if 1 <= diff <= 4:
-                    interval_scores.append(1.0)
-                elif 5 <= diff <= 7:
-                    interval_scores.append(0.75)
-                elif diff == 0:
-                    interval_scores.append(0.45)
-                elif 8 <= diff <= 12:
-                    interval_scores.append(0.30)
-                else:
-                    interval_scores.append(0.05)
-            coherence = sum(interval_scores) / len(interval_scores)
-        else:
-            coherence = 0.5
+        coherence = self._coherence_score(phrase, spec)
 
         # 3. Variedad: diversidad de alturas y duraciones, medidas mediante entropía
         pitch_entropy = _normalized_entropy([e.pitch for e in sounded])
@@ -204,7 +250,9 @@ class CriticAgent(BaseAgent):
 
         # 4. Expresividad: blue notes, síncopas, silencios moderados y articulaciones
         blue_ratio = sum(
-            1 for e in sounded if is_blue_note(e.pitch, spec.blue_note_pcs)
+            1
+            for e in sounded
+            if e.pitch is not None and is_blue_note(e.pitch, spec.blue_note_pcs)
         ) / len(sounded)
         blue_score = min(1.0, blue_ratio / 0.45)
 
