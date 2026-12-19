@@ -118,6 +118,12 @@ class FormalProfile(RewardProfile):
     Perfil conservador orientado a estabilidad armónica y suavidad melódica.
     """
 
+    # Contorno relativo en semitonos respecto al centro del registro (16 corcheas)
+    _CONTOUR_OFFSETS: tuple[int, ...] = (
+        -4, -4, -2, -2, 0, 1, 2, 2,
+        3, 3, 1, 0, -1, -2, -4, -4,
+    )
+
     def __init__(self) -> None:
         """
         Inicializa el perfil formal.
@@ -149,47 +155,53 @@ class FormalProfile(RewardProfile):
         is_on_beat = BluesEnvironment.is_on_beat(step)
         is_cadence = step >= spec.num_steps - 4  # Último medio compás (resolución)
 
-        # Caso 1: Sostener nota activa ('HOLD')
+        # Caso 1: Sostener nota activa ('HOLD') -> fomenta negras y cierre sostenido
         if action == "HOLD":
             if not is_sounding or last_pitch is None:
-                return -1.2  # No tiene sentido mantener una nota inexistente
-
-            reward = 0.6 if not is_on_beat else 0.15
-
-            # Favorece mantener notas armónicamente estables durante la cadencia
+                return -2.0  # No tiene sentido mantener una nota inexistente
             if is_cadence and is_chord_tone(last_pitch, chord):
-                reward += 1.2
-
-            # Se favorece un nuevo ataque al comienzo del segundo compás
+                return 3.6  # Nota larga de resolución al final de la frase
+            if not is_on_beat and step not in (5, 11):
+                return 3.2  # Sostener en contratiempo convierte corcheas en negras limpias
             if step == 8:
-                reward -= 0.7
-            return reward
+                return -1.0  # Prefiere un nuevo ataque al comienzo del segundo compás
+            return 0.6
 
-        # Caso 2: Silencio (None)
+        # Caso 2: Silencio (None) -> solo un breve respiro al final del primer compás
         if action is None:
-            # Los silencios en pulsos fuertes o durante la cadencia se penalizan
-            if is_strong or is_cadence:
-                return -1.4
-            return -0.2 if is_sounding else -0.8
+            if step == 7 and is_sounding:
+                return 3.0
+            return -1.8
 
         # Caso 3: Ataque de nueva nota MIDI (int)
         pitch = action
         reward = 0.0
 
         # Armonía: se priorizan las notas pertenecientes al acorde actual
+        pc = pitch % 12
+        is_root = pc == chord.root_pc
         if is_chord_tone(pitch, chord):
-            reward += 2.2 if is_strong else 0.9
+            reward += 2.2 if is_strong else 1.0
+            if is_root and (is_strong or step >= spec.num_steps - 4):
+                reward += 0.6
         else:
-            reward += -0.9 if is_strong else 0.35
+            reward += -1.2 if is_strong else 0.35
 
-        # Se refuerza la resolución armónica al final de la frase
-        if step == spec.num_steps - 2 and is_chord_tone(pitch, chord):
-            reward += 2.0
-        if step == spec.num_steps - 1 and is_chord_tone(pitch, chord):
-            reward += 2.5
+        # Evita abusar de blue notes ajenas al acorde en el estilo formal
+        if is_blue_note(pitch, spec.blue_note_pcs) and not is_chord_tone(pitch, chord):
+            reward -= 0.7
 
         # Ritmo: se favorecen los ataques coincidentes con el pulso de negra
-        reward += 0.35 if is_on_beat else -0.35
+        if is_on_beat:
+            reward += 0.9
+        elif step in (5, 11):
+            reward += 0.5
+        else:
+            reward -= 0.8
+
+        # Resolución en el cierre de la frase (paso 12-13)
+        if step == spec.num_steps - 4 and is_chord_tone(pitch, chord):
+            reward += 1.4
 
         # Coherencia interválica: se premian los movimientos melódicos pequeños para mantener la continuidad
         if last_pitch is not None:
@@ -197,14 +209,17 @@ class FormalProfile(RewardProfile):
             if 1 <= diff <= 3:
                 reward += 1.4
             elif 4 <= diff <= 5:
-                reward += 0.7
+                reward += 0.5
             elif diff == 0:
-                reward -= 0.9
-            elif 6 <= diff <= 7:
-                reward -= 0.3
+                reward -= 1.4
             else:
                 reward -= 1.8
-
+        
+        # Contorno melódico suave para evitar oscilaciones de 2 notas
+        mid_pitch = (spec.min_pitch + spec.max_pitch) // 2
+        target_pitch = mid_pitch + self._CONTOUR_OFFSETS[step % len(self._CONTOUR_OFFSETS)]
+        reward -= 0.22 * abs(pitch - target_pitch)
+        
         return reward
 
 
@@ -212,6 +227,16 @@ class ExpressiveProfile(RewardProfile):
     """
     Perfil expresivo orientado a blue notes, síncopas, silencios y articulación.
     """
+
+    # Tres contornos direccionales (en semitonos respecto al centro) para variar entre frases
+    _CONTOUR_PATTERNS: tuple[tuple[int, ...], ...] = (
+        # Patrón 0: llamada ascendente con caída final
+        (-3, -2, -2, 0, 2, 5, 5, 5, 7, 9, 9, 7, 5, 3, 2, 2),
+        # Patrón 1: pico agudo temprano y descenso progresivo
+        (2, 5, 5, 8, 10, 9, 9, 9, 7, 5, 5, 3, 2, 0, -2, -2),
+        # Patrón 2: arranque grave, salto al clímax en compás 2 y resolución media
+        (-5, -4, -4, -1, 1, 3, 3, 3, 8, 11, 11, 8, 6, 4, 2, 2),
+    )
 
     def __init__(self) -> None:
         """
@@ -242,63 +267,61 @@ class ExpressiveProfile(RewardProfile):
         chord = spec.chords_by_step[step]
         is_strong = BluesEnvironment.is_strong_beat(step)
         is_on_beat = BluesEnvironment.is_on_beat(step)
-        is_cadence = step >= spec.num_steps - 2
 
-        # Caso 1: Sostener nota activa ('HOLD')
+        # Caso 1: Sostener nota activa ('HOLD') -> en pulso par crea síncopa ligada desde contratiempo
         if action == "HOLD":
             if not is_sounding or last_pitch is None:
-                return -0.8
-
-            # Se premia prolongar las notas, especialmente cuando generan síncopas
-            reward = 0.85 if is_on_beat else 0.35
+                return -1.5
 
             # Se favorecen las notas del acorde y las blue notes durante la cadencia
-            if is_cadence and (is_chord_tone(last_pitch, chord) or is_blue_note(last_pitch, spec.blue_note_pcs)):
-                reward += 1.4
-            return reward
+            if step in (2, 10, 14, 15):
+                bonus = 0.6 if (is_blue_note(last_pitch, spec.blue_note_pcs) or is_chord_tone(last_pitch, chord)) else 0.0
+                return 3.4 + bonus
+            return 0.3
 
-        # Caso 2: Silencio expresivo (None)
+        # Caso 2: Silencio expresivo (None) -> respiración fraseada típica del blues
         if action is None:
-            if is_cadence:
-                return -1.0
-
-            # Se favorecen pausas breves, para aportar espacio, después de una nota, evitando silencios encadenados
-            return 0.75 if is_sounding else -0.5
+            if step in (0, 6, 7, 12):
+                return 3.3
+            return -1.2
 
         # Caso 3: Ataque de nueva nota MIDI (int)
         pitch = action
         reward = 0.0
 
-        # Se favorecen especialmente las blue notes, características del estilo blues
+        # Blue notes acentuadas en contratiempo para evitar rebote continuo entre ellas
         if is_blue_note(pitch, spec.blue_note_pcs):
-            reward += 1.9
-
-        # Se mantiene una referencia armónica sin eliminar la libertad melódica
+            reward += 1.15 if not is_on_beat else 0.35
         if is_chord_tone(pitch, chord):
-            reward += 1.1 if is_strong else 0.5
-        elif not is_blue_note(pitch, spec.blue_note_pcs):
-            reward += -0.4 if is_strong else 0.25
+            reward += 0.90 if is_strong else 0.40
 
         # Síncopa: se favorecen los ataques fuera del pulso principal
-        reward += 0.9 if not is_on_beat else -0.1
-
-        # Se premia el cierre mediante notas armónicamente estables o blue notes
-        if step == spec.num_steps - 2 and (is_chord_tone(pitch, chord) or is_blue_note(pitch, spec.blue_note_pcs)):
-            reward += 1.8
+        if not is_on_beat:
+            reward += 1.15
+        else:
+            reward -= 0.25
 
         # Movimiento melódico: se permiten saltos moderados para aportar expresividad
         if last_pitch is not None:
             diff = abs(pitch - last_pitch)
-            if 2 <= diff <= 5:
-                reward += 1.1
-            elif diff == 1 or 6 <= diff <= 7:
-                reward += 0.6
+            if 4 <= diff <= 6:
+                reward += 1.15
+            elif 1 <= diff <= 3:
+                reward += 0.95
+            elif diff == 7:
+                reward += 0.75
             elif diff == 0:
-                reward -= 1.0
+                reward -= 1.60
             elif 8 <= diff <= 10:
-                reward -= 0.4
+                reward -= 0.30
             else:
-                reward -= 1.7
+                reward -= 1.60
+
+        # Contorno direccional con peso suficiente para guiar el fraseo y romper el ping-pong
+        mid_pitch = (spec.min_pitch + spec.max_pitch) // 2
+        contour = self._CONTOUR_PATTERNS[spec.phrase_id % len(self._CONTOUR_PATTERNS)]
+        target_pitch = mid_pitch + contour[step % len(contour)]
+        reward -= 0.45 * abs(pitch - target_pitch)
 
         return reward
 
