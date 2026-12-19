@@ -106,7 +106,9 @@ class QLearningPlanner:
                 else:
                     q_s = q_table[state]
                     best_val = max(q_s.values())
-                    best_actions = [a for a, v in q_s.items() if abs(v - best_val) < 1e-9]
+                    best_actions = [
+                        a for a, v in q_s.items() if abs(v - best_val) < 1e-9
+                    ]
                     action = rng.choice(best_actions)
 
                 base_state: MDPState = (state[1], state[2])
@@ -186,7 +188,9 @@ class QLearningPlanner:
                 else:
                     q_s = q_table[state]
                     best_val = max(q_s.values())
-                    best_actions = [a for a, v in q_s.items() if abs(v - best_val) < 1e-9]
+                    best_actions = [
+                        a for a, v in q_s.items() if abs(v - best_val) < 1e-9
+                    ]
                     action = rng.choice(best_actions)
 
                 base_state: MDPState = (state[1], state[2])
@@ -197,7 +201,9 @@ class QLearningPlanner:
             events = actions_to_events(chosen_actions, spec, self.profile)
 
             # Se transforma la recompensa acumulada en una estimación normalizada de utilidad
-            normalized_claim = max(0.0, min(1.0, (total_reward / (spec.num_steps * 2.5)) + 0.25))
+            normalized_claim = max(
+                0.0, min(1.0, (total_reward / (spec.num_steps * 2.5)) + 0.25)
+            )
 
             phrases.append(
                 Phrase(

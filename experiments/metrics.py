@@ -61,8 +61,7 @@ def evaluate_solo(
 
     # Se calcula la media de cada dimensión musical a partir de las evaluaciones individuales
     summary: dict[str, float] = {
-        key: float(np.mean([m[key] for m in per_phrase_metrics]))
-        for key in METRIC_KEYS
+        key: float(np.mean([m[key] for m in per_phrase_metrics])) for key in METRIC_KEYS
     }
 
     # La puntuación compuesta representa la media de las cuatro dimensiones evaluadas

@@ -54,7 +54,9 @@ class RewardProfile(ABC):
             preferred_pcs.update(chord.pitch_classes)
 
         # Se generan las notas MIDI correspondientes dentro del rango permitido
-        return pitches_in_range(frozenset(preferred_pcs), spec.min_pitch, spec.max_pitch)
+        return pitches_in_range(
+            frozenset(preferred_pcs), spec.min_pitch, spec.max_pitch
+        )
 
     @abstractmethod
     def step_reward(
@@ -120,8 +122,22 @@ class FormalProfile(RewardProfile):
 
     # Contorno relativo en semitonos respecto al centro del registro (16 corcheas)
     _CONTOUR_OFFSETS: tuple[int, ...] = (
-        -4, -4, -2, -2, 0, 1, 2, 2,
-        3, 3, 1, 0, -1, -2, -4, -4,
+        -4,
+        -4,
+        -2,
+        -2,
+        0,
+        1,
+        2,
+        2,
+        3,
+        3,
+        1,
+        0,
+        -1,
+        -2,
+        -4,
+        -4,
     )
 
     def __init__(self) -> None:
@@ -162,7 +178,9 @@ class FormalProfile(RewardProfile):
             if is_cadence and is_chord_tone(last_pitch, chord):
                 return 3.6  # Nota larga de resolución al final de la frase
             if not is_on_beat and step not in (5, 11):
-                return 3.2  # Sostener en contratiempo convierte corcheas en negras limpias
+                return (
+                    3.2  # Sostener en contratiempo convierte corcheas en negras limpias
+                )
             if step == 8:
                 return -1.0  # Prefiere un nuevo ataque al comienzo del segundo compás
             return 0.6
@@ -214,12 +232,14 @@ class FormalProfile(RewardProfile):
                 reward -= 1.4
             else:
                 reward -= 1.8
-        
+
         # Contorno melódico suave para evitar oscilaciones de 2 notas
         mid_pitch = (spec.min_pitch + spec.max_pitch) // 2
-        target_pitch = mid_pitch + self._CONTOUR_OFFSETS[step % len(self._CONTOUR_OFFSETS)]
+        target_pitch = (
+            mid_pitch + self._CONTOUR_OFFSETS[step % len(self._CONTOUR_OFFSETS)]
+        )
         reward -= 0.22 * abs(pitch - target_pitch)
-        
+
         return reward
 
 
@@ -275,7 +295,14 @@ class ExpressiveProfile(RewardProfile):
 
             # Se favorecen las notas del acorde y las blue notes durante la cadencia
             if step in (2, 10, 14, 15):
-                bonus = 0.6 if (is_blue_note(last_pitch, spec.blue_note_pcs) or is_chord_tone(last_pitch, chord)) else 0.0
+                bonus = (
+                    0.6
+                    if (
+                        is_blue_note(last_pitch, spec.blue_note_pcs)
+                        or is_chord_tone(last_pitch, chord)
+                    )
+                    else 0.0
+                )
                 return 3.4 + bonus
             return 0.3
 

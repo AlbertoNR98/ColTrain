@@ -41,7 +41,7 @@ class RandomAgent(BaseSoloist):
 
         if not (0.0 <= rest_prob <= 1.0):
             raise ValueError(f"rest_prob debe estar en [0, 1]. Recibido: {rest_prob}")
-        
+
         self.rest_prob: float = rest_prob
         self.rng: random.Random = random.Random(seed)
 
@@ -70,7 +70,7 @@ class RandomAgent(BaseSoloist):
                 pitch = None
             else:
                 pitch = self.rng.randint(spec.min_pitch, spec.max_pitch)
-            
+
             # Crea y ubica temporalmente el evento
             events.append(
                 NoteEvent(
@@ -137,7 +137,11 @@ class ReactiveFormalAgent(BaseSoloist):
         scale_pitches = pitches_in_range(preferred_pcs, spec.min_pitch, spec.max_pitch)
 
         # Utiliza la última nota anterior o el centro del registro como referencia
-        last_pitch = spec.prev_pitch if spec.prev_pitch is not None else (spec.min_pitch + spec.max_pitch) // 2
+        last_pitch = (
+            spec.prev_pitch
+            if spec.prev_pitch is not None
+            else (spec.min_pitch + spec.max_pitch) // 2
+        )
 
         events: list[NoteEvent] = []
         step = 0
@@ -152,14 +156,18 @@ class ReactiveFormalAgent(BaseSoloist):
 
             # Silencio breve ocasional en tiempo débil para dar aire
             if not BluesEnvironment.is_strong_beat(step) and self.rng.random() < 0.15:
-                events.append(NoteEvent(pitch=None, start_step=step, duration_steps=duration))
+                events.append(
+                    NoteEvent(pitch=None, start_step=step, duration_steps=duration)
+                )
                 step += duration
                 continue
 
             # En tiempos fuertes, utiliza notas del acorde
             # En débiles, de la escala
             if BluesEnvironment.is_strong_beat(step):
-                candidates = pitches_in_range(chord.pitch_classes, spec.min_pitch, spec.max_pitch)
+                candidates = pitches_in_range(
+                    chord.pitch_classes, spec.min_pitch, spec.max_pitch
+                )
             else:
                 candidates = scale_pitches
 

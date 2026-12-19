@@ -375,5 +375,8 @@ if __name__ == "__main__":
     # Permite ejecutar el experimento directamente desde la línea de comandos
     args = parse_args()
     run_experiment_1(
-        seeds=args.seeds, ql_episodes=args.ql_episodes, output_dir=args.output_dir, export_midi=not args.no_midi
+        seeds=args.seeds,
+        ql_episodes=args.ql_episodes,
+        output_dir=args.output_dir,
+        export_midi=not args.no_midi,
     )

@@ -1,4 +1,3 @@
-
 # src/protocol/cnp.py
 from __future__ import annotations
 
@@ -9,7 +8,6 @@ from src.agents.critic import CriticAgent
 from src.music.models import Phrase, PhraseSpec
 from src.protocol.acl import ACLMessage, Performative
 from src.protocol.bus import MessageBus
-
 
 # Define el tipo de función que se utiliza para elegir la propuesta ganadora
 ProposalSelector = Callable[[list[ACLMessage], PhraseSpec], tuple[str, Phrase] | None]
@@ -31,7 +29,9 @@ class CNPParticipant(Protocol):
         """
         ...
 
-    def process_decision(self, bus: MessageBus, decision_msg: ACLMessage) -> ACLMessage | None:
+    def process_decision(
+        self, bus: MessageBus, decision_msg: ACLMessage
+    ) -> ACLMessage | None:
         """
         Procesa la decisión del Director y entrega la frase si ha sido seleccionado.
         """
@@ -84,7 +84,9 @@ def default_critic_selector(
         "expressivity": 0.25,
     }
 
-    def _select(proposals: list[ACLMessage], spec: PhraseSpec) -> tuple[str, Phrase] | None:
+    def _select(
+        proposals: list[ACLMessage], spec: PhraseSpec
+    ) -> tuple[str, Phrase] | None:
         best_choice: tuple[str, Phrase] | None = None
         best_score = -1.0
 
@@ -232,7 +234,9 @@ class ContractNetProtocol:
             )
 
         # Fase 3: Se aplica el selector para decidir qué frase se adjudica
-        active_selector = selector or default_critic_selector(self.critic, weights=weights)
+        active_selector = selector or default_critic_selector(
+            self.critic, weights=weights
+        )
         decision = active_selector(proposals, spec)
 
         # Si ninguna frase cumple los criterios de selección, se rechazan todas las ofertas
@@ -244,7 +248,9 @@ class ContractNetProtocol:
                         sender=self.manager_id,
                         receiver=prop.sender,
                         conversation_id=conv_id,
-                        content={"reason": "Ninguna propuesta alcanzó el criterio de selección."},
+                        content={
+                            "reason": "Ninguna propuesta alcanzó el criterio de selección."
+                        },
                     )
                 )
 
@@ -313,7 +319,9 @@ class ContractNetProtocol:
             refusals=refusals,
         )
 
-    def _deliver_decisions(self, participants: list[CNPParticipant], conv_id: str) -> None:
+    def _deliver_decisions(
+        self, participants: list[CNPParticipant], conv_id: str
+    ) -> None:
         """
         Hace llegar a cada participante la decisión correspondiente a su propuesta.
 

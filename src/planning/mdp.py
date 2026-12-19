@@ -315,7 +315,9 @@ class PhraseMDP:
             events = actions_to_events(chosen_actions, spec, self.profile)
 
             # Se normaliza la recompensa acumulada para obtener una estimación de utilidad entre 0 y 1
-            normalized_claim = max(0.0, min(1.0, (total_reward / (spec.num_steps * 2.5)) + 0.25))
+            normalized_claim = max(
+                0.0, min(1.0, (total_reward / (spec.num_steps * 2.5)) + 0.25)
+            )
 
             phrases.append(
                 Phrase(
