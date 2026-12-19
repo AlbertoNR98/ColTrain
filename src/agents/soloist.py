@@ -4,6 +4,7 @@ from __future__ import annotations
 from typing import Literal
 
 from src.agents.base import BaseSoloist
+from src.agents.critic import CriticAgent
 from src.agents.profiles import RewardProfile
 from src.music.models import NoteEvent, Phrase, PhraseSpec
 from src.music.theory import pitches_in_range
@@ -74,8 +75,14 @@ class ReactiveLayer:
         if current_step < spec.num_steps:
             remaining = spec.num_steps - current_step
             chord = spec.chords_by_step[current_step]
-            fallback_pitches = pitches_in_range(chord.pitch_classes, spec.min_pitch, spec.max_pitch)
-            fallback_pitch = fallback_pitches[len(fallback_pitches) // 2] if fallback_pitches else spec.min_pitch
+            fallback_pitches = pitches_in_range(
+                chord.pitch_classes, spec.min_pitch, spec.max_pitch
+            )
+            fallback_pitch = (
+                fallback_pitches[len(fallback_pitches) // 2]
+                if fallback_pitches
+                else spec.min_pitch
+            )
             repaired.append(
                 NoteEvent(
                     pitch=fallback_pitch,
@@ -91,8 +98,14 @@ class ReactiveLayer:
             for idx, ev in enumerate(repaired):
                 if ev.is_rest and sounded_count < self.min_sounded_notes:
                     chord = spec.chords_by_step[ev.start_step]
-                    chord_pitches = pitches_in_range(chord.pitch_classes, spec.min_pitch, spec.max_pitch)
-                    pitch = chord_pitches[len(chord_pitches) // 2] if chord_pitches else spec.min_pitch
+                    chord_pitches = pitches_in_range(
+                        chord.pitch_classes, spec.min_pitch, spec.max_pitch
+                    )
+                    pitch = (
+                        chord_pitches[len(chord_pitches) // 2]
+                        if chord_pitches
+                        else spec.min_pitch
+                    )
                     repaired[idx] = NoteEvent(
                         pitch=pitch,
                         start_step=ev.start_step,
@@ -143,9 +156,13 @@ class DeliberativeLayer:
 
         # Se selecciona el algoritmo de planificación manteniendo una interfaz común para ambos métodos
         if planner_type == "vi":
-            self.planner: PhraseMDP | QLearningPlanner = PhraseMDP(profile=profile, gamma=gamma)
+            self.planner: PhraseMDP | QLearningPlanner = PhraseMDP(
+                profile=profile, gamma=gamma
+            )
         elif planner_type == "qlearning":
-            self.planner = QLearningPlanner(profile=profile, gamma=gamma, episodes=ql_episodes)
+            self.planner = QLearningPlanner(
+                profile=profile, gamma=gamma, episodes=ql_episodes
+            )
         else:
             raise ValueError(f"planner_type desconocido: {planner_type}")
 
@@ -243,6 +260,7 @@ class HybridSoloist(BaseSoloist):
         base_seed: Semilla base para garantizar reproducibilidad frase a frase.
         _pending_offers: Frases propuestas que todavía están pendientes de resolución,
             organizadas por identificador de conversación.
+        _self_critic: Autocrítica de la frase a generar, necesario para modo BDI.
     """
 
     def __init__(
@@ -281,6 +299,7 @@ class HybridSoloist(BaseSoloist):
         self.social: SocialLayer = SocialLayer(supported_modes=supported_modes)
         self.base_seed: int | None = seed
         self._pending_offers: dict[str, list[Phrase]] = {}
+        self._self_critic: CriticAgent = CriticAgent()
 
     def generate_candidates(
         self,
@@ -289,7 +308,8 @@ class HybridSoloist(BaseSoloist):
         epsilon: float = 0.0,
     ) -> list[Phrase]:
         """
-        Genera y valida una o varias frases candidatas combinando las capas deliberativa y reactiva.
+        Genera, repara y autoevalúa una o varias frases candidatas combinando
+        las capas deliberativa y reactiva.
 
         Args:
             spec: Especificación de la frase objetivo.
@@ -300,8 +320,13 @@ class HybridSoloist(BaseSoloist):
             Lista de frases reparadas por la capa reactiva y listas para evaluarse.
         """
         # Se utiliza una semilla distinta para cada frase, manteniendo la reproducibilidad
-        phrase_seed = None if self.base_seed is None else self.base_seed + spec.phrase_id * 101
+        phrase_seed = (
+            None if self.base_seed is None else self.base_seed + spec.phrase_id * 101
+        )
 
+        phrase_seed = (
+            None if self.base_seed is None else self.base_seed + spec.phrase_id * 101
+        )
         raw_candidates = self.deliberative.plan(
             spec=spec,
             author_id=self.agent_id,
@@ -310,8 +335,13 @@ class HybridSoloist(BaseSoloist):
             seed=phrase_seed,
         )
 
-        # Todas las propuestas son corregidas por la capa reactiva antes de ser devueltas
-        return [self.reactive.repair(p, spec) for p in raw_candidates]
+        repaired = [self.reactive.repair(p, spec) for p in raw_candidates]
+
+        # Todas las frases son reparadas y autoevaluadas antes de ser devueltas
+        for phrase in repaired:
+            metrics = self._self_critic.evaluate(phrase, spec)
+            phrase.claimed_utility = round(sum(metrics.values()) / len(metrics), 4)
+        return repaired
 
     def generate_phrase(self, spec: PhraseSpec) -> Phrase:
         """
@@ -348,7 +378,9 @@ class HybridSoloist(BaseSoloist):
                 sender=self.agent_id,
                 receiver=cfp_msg.sender,
                 conversation_id=cfp_msg.conversation_id,
-                content={"reason": f"Modo '{spec.mode}' no soportado por {self.agent_id}."},
+                content={
+                    "reason": f"Modo '{spec.mode}' no soportado por {self.agent_id}."
+                },
             )
             bus.send(reply)
             return reply
@@ -373,7 +405,9 @@ class HybridSoloist(BaseSoloist):
         bus.send(reply)
         return reply
 
-    def process_decision(self, bus: MessageBus, decision_msg: ACLMessage) -> ACLMessage | None:
+    def process_decision(
+        self, bus: MessageBus, decision_msg: ACLMessage
+    ) -> ACLMessage | None:
         """
         Procesa la resolución del Director (ACCEPT_PROPOSAL o REJECT_PROPOSAL).
 
@@ -409,7 +443,9 @@ class HybridSoloist(BaseSoloist):
                 sender=self.agent_id,
                 receiver=decision_msg.sender,
                 conversation_id=conv_id,
-                content={"reason": "No se encontró ninguna frase pendiente para entregar."},
+                content={
+                    "reason": "No se encontró ninguna frase pendiente para entregar."
+                },
             )
             bus.send(reply)
             return reply
