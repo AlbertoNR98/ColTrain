@@ -9,6 +9,8 @@ from src.music.models import NoteEvent, Phrase, PhraseSpec
 from src.music.theory import pitches_in_range
 from src.planning.mdp import PhraseMDP
 from src.planning.qlearning import QLearningPlanner
+from src.protocol.acl import ACLMessage, Performative
+from src.protocol.bus import MessageBus
 
 
 class ReactiveLayer:
@@ -239,6 +241,8 @@ class HybridSoloist(BaseSoloist):
         deliberative: Capa deliberativa (MDP Value Iteration o Q-Learning).
         social: Capa social para negociación en el protocolo CNP.
         base_seed: Semilla base para garantizar reproducibilidad frase a frase.
+        _pending_offers: Frases propuestas que todavía están pendientes de resolución,
+            organizadas por identificador de conversación.
     """
 
     def __init__(
@@ -276,6 +280,7 @@ class HybridSoloist(BaseSoloist):
         )
         self.social: SocialLayer = SocialLayer(supported_modes=supported_modes)
         self.base_seed: int | None = seed
+        self._pending_offers: dict[str, list[Phrase]] = {}
 
     def generate_candidates(
         self,
@@ -294,7 +299,7 @@ class HybridSoloist(BaseSoloist):
         Returns:
             Lista de frases reparadas por la capa reactiva y listas para evaluarse.
         """
-        # Se deriva una semilla distinta para cada frase sin perder la reproducibilidad de la ejecución
+        # Se utiliza una semilla distinta para cada frase, manteniendo la reproducibilidad
         phrase_seed = None if self.base_seed is None else self.base_seed + spec.phrase_id * 101
 
         raw_candidates = self.deliberative.plan(
@@ -305,12 +310,13 @@ class HybridSoloist(BaseSoloist):
             seed=phrase_seed,
         )
 
-        # Todas las propuestas pasan por la capa reactiva antes de ser devueltas
+        # Todas las propuestas son corregidas por la capa reactiva antes de ser devueltas
         return [self.reactive.repair(p, spec) for p in raw_candidates]
 
     def generate_phrase(self, spec: PhraseSpec) -> Phrase:
         """
-        Genera la mejor frase individual del solista para la especificación dada.
+        Genera la mejor frase individual del solista para la especificación
+        dada, sin exploración.
 
         Args:
             spec: Especificación de la frase a componer.
@@ -319,3 +325,101 @@ class HybridSoloist(BaseSoloist):
             Mejor objeto Phrase validado por la capa reactiva.
         """
         return self.generate_candidates(spec=spec, num_candidates=1, epsilon=0.0)[0]
+
+    def process_cfp(self, bus: MessageBus, cfp_msg: ACLMessage) -> ACLMessage:
+        """
+        Procesa una convocatoria CFP recibida por el bus y responde PROPOSE o REFUSE.
+
+        Args:
+            bus: Buzón central de mensajería ACL.
+            cfp_msg: Mensaje ACL con performativo CFP y la clave 'spec' en su contenido.
+
+        Returns:
+            Mensaje ACL enviado como respuesta (PROPOSE o REFUSE).
+        """
+        spec: PhraseSpec = cfp_msg.content["spec"]
+        num_candidates: int = int(cfp_msg.content.get("num_candidates", 1))
+        epsilon: float = float(cfp_msg.content.get("epsilon", 0.0))
+
+        # El agente solo participa si admite el modo musical solicitado
+        if not self.social.should_bid(spec):
+            reply = ACLMessage(
+                performative=Performative.REFUSE,
+                sender=self.agent_id,
+                receiver=cfp_msg.sender,
+                conversation_id=cfp_msg.conversation_id,
+                content={"reason": f"Modo '{spec.mode}' no soportado por {self.agent_id}."},
+            )
+            bus.send(reply)
+            return reply
+
+        candidates = self.generate_candidates(
+            spec=spec,
+            num_candidates=num_candidates,
+            epsilon=epsilon,
+        )
+
+        # Se guardan las alternativas para poder recuperar la elegida cuando llegue la decisión
+        self._pending_offers[cfp_msg.conversation_id] = candidates
+        offer_content = self.social.prepare_offer(candidates)
+
+        reply = ACLMessage(
+            performative=Performative.PROPOSE,
+            sender=self.agent_id,
+            receiver=cfp_msg.sender,
+            conversation_id=cfp_msg.conversation_id,
+            content=offer_content,
+        )
+        bus.send(reply)
+        return reply
+
+    def process_decision(self, bus: MessageBus, decision_msg: ACLMessage) -> ACLMessage | None:
+        """
+        Procesa la resolución del Director (ACCEPT_PROPOSAL o REJECT_PROPOSAL).
+
+        Si la propuesta es aceptada, entrega la frase adjudicada mediante un mensaje
+        INFORM (o FAILURE si no dispone de la oferta). Si es rechazada, libera la oferta.
+
+        Args:
+            bus: Buzón central de mensajería ACL.
+            decision_msg: Mensaje ACL de aceptación o rechazo.
+
+        Returns:
+            Mensaje INFORM/FAILURE enviado si fue aceptada, o None si fue rechazada.
+        """
+        conv_id = decision_msg.conversation_id
+
+        # Se recuperan y eliminan las alternativas guardadas para esta conversación
+        pending = self._pending_offers.pop(conv_id, [])
+
+        if decision_msg.performative == Performative.REJECT_PROPOSAL:
+            return None
+
+        if decision_msg.performative != Performative.ACCEPT_PROPOSAL:
+            return None
+
+        # Se prioriza la frase elegida por el Director y se usa la primera oferta como alternativa
+        chosen: Phrase | None = decision_msg.content.get("selected_phrase")
+        if chosen is None and pending:
+            chosen = pending[0]
+
+        if chosen is None:
+            reply = ACLMessage(
+                performative=Performative.FAILURE,
+                sender=self.agent_id,
+                receiver=decision_msg.sender,
+                conversation_id=conv_id,
+                content={"reason": "No se encontró ninguna frase pendiente para entregar."},
+            )
+            bus.send(reply)
+            return reply
+
+        reply = ACLMessage(
+            performative=Performative.INFORM,
+            sender=self.agent_id,
+            receiver=decision_msg.sender,
+            conversation_id=conv_id,
+            content={"phrase": chosen},
+        )
+        bus.send(reply)
+        return reply

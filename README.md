@@ -7,7 +7,7 @@ El sistema combina conceptos de teoría musical con un enfoque multiagente, en e
 ## Características principales
 - **Entorno musical:** generación de solos sobre estructuras de blues de 12 compases, organizados en unidades rítmicas de corcheas.
 - **Fundamentos de teoría musical:** representación y utilización de conceptos de armonía, escalas y relaciones entre acordes y melodías.
-- **Arquitectura multiagente:** colaboración entre agentes especializados en el contexto armónico, la composición melódica (reactiva, deliberativa y por aprendizaje) y la evaluación musical.
+- **Arquitectura multiagente:** colaboración entre agentes especializados en el contexto armónico, la composición melódica (reactiva, deliberativa y por aprendizaje), la comunicación estructurada (ACL y Contract Net Protocol) y la evaluación musical.
 
 ### Agentes del sistema
 El sistema está compuesto por tres tipos de agente:
@@ -25,6 +25,7 @@ Se implementan dos estrategias de generación:
   - ***Formal*** (`formal_vi`): prioriza la estabilidad armónica, notas del acorde en tiempos fuertes, pulso regular y contornos melódicos suaves.
   - ***Expresivo*** (`expressive_vi`): prioriza *blue notes*, síncopas, silencios de fraseo, articulaciones (*bend* y *vibrato*) y arcos melódicos amplios.
 - **Aprendiz por refuerzo (*Q-Learning*)** (`qlearning`): solista híbrido cuya capa deliberativa aprende a improvisar por prueba y error mediante *Q-Learning* tabular con exploración $\varepsilon$-greedy, sin conocer de antemano el modelo del entorno.
+- **Colaboración** entre agentes especializados en el contexto armónico, la composición melódica (reactiva, deliberativa y por aprendizaje), la comunicación estructurada (ACL y Contract Net Protocol) y la evaluación musical.
 
 #### 3. Agente crítico
 Evalúa las propuestas melódicas generadas por los agentes mediante un sistema de métricas ponderadas, agrupadas en cuatro dimensiones:
@@ -49,12 +50,16 @@ coltrain/
 │   ├── planning/
 │   │   ├── mdp.py               # PhraseMDP con Value Iteration estándar
 │   │   └── qlearning.py         # QLearningPlanner tabular (epsilon-greedy)
-│   └── agents/
-│       ├── base.py              # BaseAgent, BaseSoloist
-│       ├── baselines.py         # RandomAgent, ReactiveFormalAgent
-│       ├── profiles.py          # FormalProfile, ExpressiveProfile
-│       ├── soloist.py           # HybridSoloist (Reactive + Deliberative + Social)
-│       └── critic.py            # Restricciones duras + 4 métricas normalizadas
+│   ├── agents/
+│   |   ├── base.py              # BaseAgent, BaseSoloist
+│   |   ├── baselines.py         # RandomAgent, ReactiveFormalAgent
+│   |   ├── profiles.py          # FormalProfile, ExpressiveProfile
+│   |   ├── soloist.py           # HybridSoloist (Reactive + Deliberative + Social)
+│   |   └── critic.py            # Restricciones duras + 4 métricas normalizadas
+|   └── protocol/
+|       ├── acl.py               # Performativos y mensajes FIPA-ACL serializados
+|       ├── bus.py               # MessageBus con buzones por agente y trazas JSON
+|       └── cnp.py               # Contract Net Protocol
 ├── experiments/
 │   ├── metrics.py               # Evaluación de solos, agregación (media/std) y exportación CSV
 │   └── exp1_planning_vs_rl.py   # Exp 1: Random vs Reactive vs VI (g=0.1/0.95) vs Q-Learning
@@ -93,13 +98,14 @@ ColTrain permite generar solos de blues de 12 compases utilizando las estrategia
 Cada ejecución devuelve una propuesta musical que es evaluada por el `CriticAgent` y exportada en los siguientes formatos:
 - **Archivo MIDI (`.mid`):** contiene el acompañamiento armónico y el solo melódico generado.
 - **Gráfico Piano Roll (`.png`):** representación visual de las notas y su distribución temporal.
+- **Traza ACL (`.json`):** en modo `cnp`, registro cronológico completo de todos los mensajes intercambiados durante la negociación.
 
 Los resultados se guardan en el directorio `output/`.
 
 ### Parámetros disponibles (`src.main`)
 | Parámetro | Valor por defecto | Descripción |
 | :--- | :--- | :--- |
-| `--mode` | `formal_vi` | Estrategia del agente melódico (`random`, `reactive`, `formal_vi`, `expressive_vi` o `qlearning`). |
+| `--mode` | `formal_vi` | Estrategia del agente melódico (`random`, `reactive`, `formal_vi`, `expressive_vi`, `qlearning` o `cnp`). |
 | `--progression` | `blues_C_standard` | Progresión armónica base del solo (`blues_C_standard`, `blues_C_turnaround`, `blues_A_minor`). |
 | `--gamma` | `0.95` | Factor de descuento temporal para los planificadores MDP y Q-Learning. |
 | `--bpm` | `110` | Tempo de reproducción en pulsaciones por minuto. |
@@ -118,6 +124,9 @@ python -m src.main --mode expressive_vi --gamma 0.95 --seed 42
 
 # Aprendiz mediante refuerzo (Q-Learning)
 python -m src.main --mode qlearning --gamma 0.95 --seed 42
+
+# Negociación multiagente con Contract Net Protocol
+python -m src.main --mode cnp --progression blues_C_standard --seed 42
 ```
 
 ## Experimentos
