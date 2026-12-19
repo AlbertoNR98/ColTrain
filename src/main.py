@@ -4,13 +4,63 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
+from src.agents.base import BaseSoloist
 from src.agents.baselines import RandomAgent, ReactiveFormalAgent
 from src.agents.critic import CriticAgent
+from src.agents.profiles import ExpressiveProfile, FormalProfile
+from src.agents.soloist import HybridSoloist
 from src.music.environment import BluesEnvironment
 from src.music.midi_export import export_solo_to_midi
 from src.music.models import Phrase
 from src.music.theory import PROGRESSIONS
 from src.music.visualizer import plot_piano_roll
+
+
+def _build_single_agent(mode: str, seed: int, gamma: float) -> BaseSoloist:
+    """
+    Instancia el agente solista correspondiente al modo CLI seleccionado.
+
+    Args:
+        mode: Identificador del modo ('random', 'reactive', 'formal_vi',
+            'expressive_vi' o 'qlearning').
+        seed: Semilla aleatoria para reproducibilidad.
+        gamma: Factor de descuento temporal para agentes MDP/RL.
+
+    Returns:
+        Instancia de BaseSoloist lista para generar frases.
+
+    Raises:
+        ValueError: Si el modo solicitado no está soportado.
+    """
+    if mode == "random":
+        return RandomAgent(seed=seed)
+    if mode == "reactive":
+        return ReactiveFormalAgent(seed=seed)
+    if mode == "formal_vi":
+        return HybridSoloist(
+            agent_id="formal_soloist",
+            profile=FormalProfile(),
+            planner_type="vi",
+            gamma=gamma,
+            seed=seed,
+        )
+    if mode == "expressive_vi":
+        return HybridSoloist(
+            agent_id="expressive_soloist",
+            profile=ExpressiveProfile(),
+            planner_type="vi",
+            gamma=gamma,
+            seed=seed,
+        )
+    if mode == "qlearning":
+        return HybridSoloist(
+            agent_id="qlearning_soloist",
+            profile=FormalProfile(),
+            planner_type="qlearning",
+            gamma=gamma,
+            seed=seed,
+        )
+    raise ValueError(f"Modo desconocido: {mode}")
 
 
 def run_single_agent(
@@ -19,37 +69,29 @@ def run_single_agent(
     seed: int,
     output_dir: Path,
     bpm: int,
+    gamma: float = 0.95,
 ) -> None:
     """
     Ejecuta un agente individual sobre un blues de 12 compases y exporta MIDI,
     PNG y métricas.
 
     Args:
-        mode: Modo de ejecución ('random' o 'reactive').
+        mode: Modo de ejecución seleccionado por CLI.
         progression: Nombre de la progresión registrada en PROGRESSIONS.
         seed: Semilla aleatoria para reproducibilidad.
         output_dir: Carpeta donde guardar el archivo MIDI y el Piano Roll.
         bpm: Tempo de exportación MIDI en negras por minuto.
-
-    Raises:
-        ValueError: Si el modo solicitado no está soportado.
+        gamma: Factor de descuento temporal para planificadores MDP/RL.
     """
     env = BluesEnvironment(progression_name=progression)
     critic = CriticAgent()
-
-    # Selección de agente según el modo de ejecución
-    if mode == "random":
-        agent = RandomAgent(seed=seed)
-    elif mode == "reactive":
-        agent = ReactiveFormalAgent(seed=seed)
-    else:
-        raise ValueError(f"Modo desconocido en Fase 1: {mode}")
+    agent = _build_single_agent(mode=mode, seed=seed, gamma=gamma)
 
     phrases: list[Phrase] = []
     prev_pitch: int | None = None
     all_metrics: list[dict[str, float]] = []
 
-    print(f"=== ColTrain | modo={mode} | progresión={progression} | seed={seed} ===")
+    print(f"=== ColTrain | modo={mode} | gamma={gamma} | progresión={progression} | seed={seed} ===")
 
     # Genera y evalúa cada frase del solo utilizando el agente crítico
     for phrase_id in range(env.num_phrases):
@@ -96,7 +138,7 @@ def run_single_agent(
         env=env,
         phrases=phrases,
         output_path=output_dir / f"piano_roll_{mode}_{progression}_s{seed}.png",
-        title=f"ColTrain ({mode}) — {progression} (seed={seed})",
+        title=f"ColTrain ({mode}, gamma={gamma}) — {progression} (seed={seed})",
     )
     print(f"MIDI guardado en: {midi_path}")
     print(f"Piano Roll guardado en: {png_path}")
@@ -109,15 +151,13 @@ def parse_args() -> argparse.Namespace:
     Returns:
         Objeto Namespace con los parámetros de configuración.
     """
-    parser = argparse.ArgumentParser(description="ColTrain — Generador de solos de blues")
-
+    parser = argparse.ArgumentParser(description="ColTrain — Generador MAS de solos de blues")
     parser.add_argument(
         "--mode",
-        choices=["random", "reactive"],
-        default="reactive",
+        choices=["random", "reactive", "formal_vi", "expressive_vi", "qlearning"],
+        default="formal_vi",
         help="Modo de generación a ejecutar.",
     )
-
     parser.add_argument(
         "--progression",
         choices=list(PROGRESSIONS.keys()),
@@ -125,6 +165,7 @@ def parse_args() -> argparse.Namespace:
         help="Progresión de blues de 12 compases.",
     )
     parser.add_argument("--seed", type=int, default=42, help="Semilla aleatoria.")
+    parser.add_argument("--gamma", type=float, default=0.95, help="Factor de descuento MDP/RL.")
     parser.add_argument("--bpm", type=int, default=110, help="Tempo MIDI en BPM.")
     parser.add_argument("--output-dir", type=Path, default=Path("output"), help="Carpeta de salida.")
     return parser.parse_args()
@@ -138,4 +179,5 @@ if __name__ == "__main__":
         seed=args.seed,
         output_dir=args.output_dir,
         bpm=args.bpm,
+        gamma=args.gamma,
     )
