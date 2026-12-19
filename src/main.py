@@ -7,6 +7,8 @@ from pathlib import Path
 from src.agents.base import BaseSoloist
 from src.agents.baselines import RandomAgent, ReactiveFormalAgent
 from src.agents.critic import CriticAgent
+from src.agents.director import DirectorBDI
+from src.agents.dishonest import DishonestSoloist
 from src.agents.profiles import ExpressiveProfile, FormalProfile
 from src.agents.soloist import HybridSoloist
 from src.music.environment import BluesEnvironment
@@ -94,7 +96,9 @@ def run_single_agent(
     prev_pitch: int | None = None
     all_metrics: list[dict[str, float]] = []
 
-    print(f"=== ColTrain | modo={mode} | gamma={gamma} | progresión={progression} | seed={seed} ===")
+    print(
+        f"=== ColTrain | modo={mode} | gamma={gamma} | progresión={progression} | seed={seed} ==="
+    )
 
     # Genera y evalúa cada frase del solo utilizando el agente crítico
     for phrase_id in range(env.num_phrases):
@@ -119,10 +123,7 @@ def run_single_agent(
         )
 
     # Media de las métricas de todas las frases
-    avg = {
-        k: sum(m[k] for m in all_metrics) / len(all_metrics)
-        for k in all_metrics[0]
-    }
+    avg = {k: sum(m[k] for m in all_metrics) / len(all_metrics) for k in all_metrics[0]}
     print(
         f"Media global -> Arm={avg['harmony']:.3f} | Coh={avg['coherence']:.3f} | "
         f"Var={avg['variety']:.3f} | Exp={avg['expressivity']:.3f}"
@@ -193,7 +194,9 @@ def run_cnp_collaboration(
     prev_pitch: int | None = None
     all_metrics: list[dict[str, float]] = []
 
-    print(f"=== ColTrain | modo=cnp | gamma={gamma} | progresión={progression} | seed={seed} ===")
+    print(
+        f"=== ColTrain | modo=cnp | gamma={gamma} | progresión={progression} | seed={seed} ==="
+    )
 
     # Cada ronda corresponde a una frase de la composición
     for phrase_id in range(env.num_phrases):
@@ -255,9 +258,118 @@ def run_cnp_collaboration(
         output_path=output_dir / f"piano_roll_cnp_{progression}_s{seed}.png",
         title=f"ColTrain (CNP, gamma={gamma}) — {progression} (seed={seed})",
     )
-    
+
     # Se guarda el historial de mensajes para poder consultar el desarrollo de la negociación
     trace_path = bus.export_trace(output_dir / f"trace_cnp_{progression}_s{seed}.json")
+
+    print(f"MIDI guardado en: {midi_path}")
+    print(f"Piano Roll guardado en: {png_path}")
+    print(f"Traza ACL guardada en: {trace_path} ({len(bus.get_trace())} mensajes)")
+
+
+def run_bdi_collaboration(
+    progression: str,
+    seed: int,
+    output_dir: Path,
+    bpm: int,
+    gamma: float = 0.95,
+    with_dishonest: bool = False,
+) -> None:
+    """Ejecuta el MAS completo con DirectorBDI, Frente de Pareto y reputación.
+
+    Args:
+        progression: Nombre de la progresión registrada en PROGRESSIONS.
+        seed: Semilla aleatoria para reproducibilidad.
+        output_dir: Carpeta de salida para MIDI, PNG y traza JSON.
+        bpm: Tempo MIDI en negras por minuto.
+        gamma: Factor de descuento temporal para los solistas MDP.
+        with_dishonest: Si es True, añade un DishonestSoloist con engaño bait-and-switch.
+    """
+    env = BluesEnvironment(progression_name=progression)
+    critic = CriticAgent()
+    bus = MessageBus()
+    director = DirectorBDI(
+        bus=bus, critic=critic, use_pareto=True, use_verification=True
+    )
+
+    participants: list = [
+        HybridSoloist(
+            agent_id="formal_soloist",
+            profile=FormalProfile(),
+            planner_type="vi",
+            gamma=gamma,
+            seed=seed,
+        ),
+        HybridSoloist(
+            agent_id="expressive_soloist",
+            profile=ExpressiveProfile(),
+            planner_type="vi",
+            gamma=gamma,
+            seed=seed + 1000,
+        ),
+    ]
+    if with_dishonest:
+        participants.append(
+            DishonestSoloist(
+                agent_id="dishonest_soloist",
+                inflated_claim=0.97,
+                bait_and_switch=True,
+                seed=seed + 2000,
+            )
+        )
+
+    tag = "bdi_dishonest" if with_dishonest else "bdi"
+    print(
+        f"=== ColTrain | modo={tag} | gamma={gamma} | progresión={progression} | seed={seed} ==="
+    )
+    phrases = director.compose_solo(
+        env=env, participants=participants, num_candidates=2
+    )
+
+    prev_pitch: int | None = None
+    all_metrics: list[dict[str, float]] = []
+    for phrase in phrases:
+        spec = env.get_phrase_spec(phrase_id=phrase.phrase_id, prev_pitch=prev_pitch)
+        valid, errors = critic.check_hard_constraints(phrase, spec)
+        metrics = critic.evaluate(phrase, spec)
+        all_metrics.append(metrics)
+        if phrase.sounded_events:
+            prev_pitch = phrase.sounded_events[-1].pitch
+
+        status = "OK" if valid else f"FAIL ({errors})"
+        print(
+            f"Frase {phrase.phrase_id + 1}/6 [ganador={phrase.author_id}] -> {status} | "
+            f"Arm={metrics['harmony']:.2f} Coh={metrics['coherence']:.2f} "
+            f"Var={metrics['variety']:.2f} Exp={metrics['expressivity']:.2f}"
+        )
+
+    avg = {k: sum(m[k] for m in all_metrics) / len(all_metrics) for k in all_metrics[0]}
+    print(
+        f"Media global -> Arm={avg['harmony']:.3f} | Coh={avg['coherence']:.3f} | "
+        f"Var={avg['variety']:.3f} | Exp={avg['expressivity']:.3f}"
+    )
+    print(f"Victorias por agente: {director.beliefs.win_counts}")
+    print(f"Reputación final:     {director.beliefs.reputation}")
+    print(
+        f"Replanificaciones (re-CFP): {director.beliefs.replan_count} | "
+        f"Incidentes detectados: {len(director.beliefs.fraud_events)}"
+    )
+
+    midi_path = export_solo_to_midi(
+        env=env,
+        phrases=phrases,
+        output_path=output_dir / f"solo_{tag}_{progression}_s{seed}.mid",
+        bpm=bpm,
+    )
+    png_path = plot_piano_roll(
+        env=env,
+        phrases=phrases,
+        output_path=output_dir / f"piano_roll_{tag}_{progression}_s{seed}.png",
+        title=f"ColTrain ({tag}, gamma={gamma}) — {progression} (seed={seed})",
+    )
+    trace_path = bus.export_trace(
+        output_dir / f"trace_{tag}_{progression}_s{seed}.json"
+    )
 
     print(f"MIDI guardado en: {midi_path}")
     print(f"Piano Roll guardado en: {png_path}")
@@ -271,10 +383,20 @@ def parse_args() -> argparse.Namespace:
     Returns:
         Objeto Namespace con los parámetros de configuración.
     """
-    parser = argparse.ArgumentParser(description="ColTrain — Generador MAS de solos de blues")
+    parser = argparse.ArgumentParser(
+        description="ColTrain — Generador MAS de solos de blues"
+    )
     parser.add_argument(
         "--mode",
-        choices=["random", "reactive", "formal_vi", "expressive_vi", "qlearning", "cnp"],
+        choices=[
+            "random",
+            "reactive",
+            "formal_vi",
+            "expressive_vi",
+            "qlearning",
+            "cnp",
+            "bdi",
+        ],
         default="formal_vi",
         help="Modo de generación a ejecutar.",
     )
@@ -285,9 +407,18 @@ def parse_args() -> argparse.Namespace:
         help="Progresión de blues de 12 compases.",
     )
     parser.add_argument("--seed", type=int, default=42, help="Semilla aleatoria.")
-    parser.add_argument("--gamma", type=float, default=0.95, help="Factor de descuento MDP/RL.")
+    parser.add_argument(
+        "--gamma", type=float, default=0.95, help="Factor de descuento MDP/RL."
+    )
     parser.add_argument("--bpm", type=int, default=110, help="Tempo MIDI en BPM.")
-    parser.add_argument("--output-dir", type=Path, default=Path("output"), help="Carpeta de salida.")
+    parser.add_argument(
+        "--output-dir", type=Path, default=Path("output"), help="Carpeta de salida."
+    )
+    parser.add_argument(
+        "--with-dishonest",
+        action="store_true",
+        help="Añade un solista deshonesto (solo en --mode bdi).",
+    )
     return parser.parse_args()
 
 
@@ -300,6 +431,15 @@ if __name__ == "__main__":
             output_dir=args.output_dir,
             bpm=args.bpm,
             gamma=args.gamma,
+        )
+    elif args.mode == "bdi":
+        run_bdi_collaboration(
+            progression=args.progression,
+            seed=args.seed,
+            output_dir=args.output_dir,
+            bpm=args.bpm,
+            gamma=args.gamma,
+            with_dishonest=args.with_dishonest,
         )
     else:
         run_single_agent(

@@ -24,11 +24,11 @@ def _normalized_entropy(values: list) -> float:
     n = len(values)
     if n < 2:
         return 0.0
-    
+
     counts = Counter(values)
     if len(counts) <= 1:
         return 0.0
-    
+
     entropy = -sum((c / n) * math.log2(c / n) for c in counts.values())
     max_entropy = math.log2(n)
 
@@ -63,7 +63,7 @@ class CriticAgent(BaseAgent):
 
         if min_sounded_notes < 1:
             raise ValueError("min_sounded_notes debe ser al menos 1.")
-        
+
         self.min_sounded_notes: int = min_sounded_notes
 
     def check_hard_constraints(
@@ -99,16 +99,20 @@ class CriticAgent(BaseAgent):
         expected_step = 0
         for idx, ev in enumerate(phrase.events):
             if ev.duration_steps < 1:
-                errors.append(f"Evento {idx} tiene duración inválida ({ev.duration_steps}).")
-            
+                errors.append(
+                    f"Evento {idx} tiene duración inválida ({ev.duration_steps})."
+                )
+
             if ev.start_step != expected_step:
                 errors.append(
                     f"Evento {idx} desalineado: start_step={ev.start_step}, esperado={expected_step}."
                 )
-            
+
             expected_step = ev.end_step
 
-            if ev.pitch is not None and not (spec.min_pitch <= ev.pitch <= spec.max_pitch):
+            if ev.pitch is not None and not (
+                spec.min_pitch <= ev.pitch <= spec.max_pitch
+            ):
                 errors.append(
                     f"Evento {idx} fuera de rango MIDI [{spec.min_pitch}, {spec.max_pitch}]: {ev.pitch}."
                 )
@@ -138,22 +142,31 @@ class CriticAgent(BaseAgent):
         """
         sounded = phrase.sounded_events
         if not sounded:
-            return {"harmony": 0.0, "coherence": 0.0, "variety": 0.0, "expressivity": 0.0}
+            return {
+                "harmony": 0.0,
+                "coherence": 0.0,
+                "variety": 0.0,
+                "expressivity": 0.0,
+            }
 
         # 1. Armonía: pertenencia a escala + notas del acorde en tiempos fuertes
         in_scale = sum(1 for e in sounded if is_scale_tone(e.pitch, spec.scale_pcs))
         scale_ratio = in_scale / len(sounded)
 
-        strong_notes = [e for e in sounded if BluesEnvironment.is_strong_beat(e.start_step)]
+        strong_notes = [
+            e for e in sounded if BluesEnvironment.is_strong_beat(e.start_step)
+        ]
         if strong_notes:
             chord_hits = sum(
-                1 for e in strong_notes
+                1
+                for e in strong_notes
                 if is_chord_tone(e.pitch, spec.chords_by_step[e.start_step])
             )
             chord_ratio = chord_hits / len(strong_notes)
         else:
             chord_hits = sum(
-                1 for e in sounded
+                1
+                for e in sounded
                 if is_chord_tone(e.pitch, spec.chords_by_step[e.start_step])
             )
             chord_ratio = chord_hits / len(sounded)
@@ -190,19 +203,25 @@ class CriticAgent(BaseAgent):
         variety = 0.65 * pitch_entropy + 0.35 * dur_entropy
 
         # 4. Expresividad: blue notes, síncopas, silencios moderados y articulaciones
-        blue_ratio = sum(1 for e in sounded if is_blue_note(e.pitch, spec.blue_note_pcs)) / len(sounded)
+        blue_ratio = sum(
+            1 for e in sounded if is_blue_note(e.pitch, spec.blue_note_pcs)
+        ) / len(sounded)
         blue_score = min(1.0, blue_ratio / 0.45)
 
-        sync_ratio = sum(1 for e in sounded if not BluesEnvironment.is_on_beat(e.start_step)) / len(sounded)
+        sync_ratio = sum(
+            1 for e in sounded if not BluesEnvironment.is_on_beat(e.start_step)
+        ) / len(sounded)
         sync_score = min(1.0, sync_ratio / 0.40)
 
         rest_steps = sum(e.duration_steps for e in phrase.events if e.is_rest)
         rest_ratio = rest_steps / max(1, spec.num_steps)
-        
+
         # Óptimo de silencio expresivo en torno al 20% de la frase
         rest_score = max(0.0, 1.0 - abs(rest_ratio - 0.20) / 0.30)
 
-        artic_ratio = sum(1 for e in sounded if e.articulation != "normal") / len(sounded)
+        artic_ratio = sum(1 for e in sounded if e.articulation != "normal") / len(
+            sounded
+        )
         artic_score = min(1.0, artic_ratio / 0.30)
 
         # Combina los cuatro componentes en una única puntuación
@@ -219,3 +238,67 @@ class CriticAgent(BaseAgent):
             "variety": round(variety, 4),
             "expressivity": round(expressivity, 4),
         }
+
+    @staticmethod
+    def dominates(
+        metrics_a: dict[str, float],
+        metrics_b: dict[str, float],
+        keys: tuple[str, ...] = ("harmony", "coherence", "variety", "expressivity"),
+        eps: float = 1e-9,
+    ) -> bool:
+        """
+        Determina si una propuesta es mejor que otra según el criterio de Pareto.
+
+        Una propuesta domina a otra cuando no obtiene peores resultados en ninguna
+        métrica y consigue un resultado estrictamente mejor en al menos una.
+
+        Args:
+            metrics_a: Métricas de la primera propuesta.
+            metrics_b: Métricas de la propuesta con la que se compara.
+            keys: Métricas que se tendrán en cuenta en la comparación.
+            eps: Margen de tolerancia para evitar diferencias por precisión numérica.
+
+        Returns:
+            True si A domina a B, False si no se cumple esta condición.
+        """
+        # A debe igualar o superar a B en todas las métricas consideradas
+        no_worse = all(metrics_a[k] >= metrics_b[k] - eps for k in keys)
+
+        # Además, debe ser estrictamente mejor en al menos una de ellas
+        strictly_better = any(metrics_a[k] > metrics_b[k] + eps for k in keys)
+
+        return no_worse and strictly_better
+
+    def pareto_front(
+        self,
+        evaluated: list[tuple[str, Phrase, dict[str, float]]],
+        keys: tuple[str, ...] = ("harmony", "coherence", "variety", "expressivity"),
+    ) -> list[tuple[str, Phrase, dict[str, float]]]:
+        """
+        Obtiene las propuestas que no están dominadas por ninguna otra.
+
+        Args:
+            evaluated: Propuestas evaluadas, cada una con el identificador del agente,
+                la frase generada y sus métricas.
+            keys: Métricas utilizadas para comparar las propuestas.
+
+        Returns:
+            Lista de propuestas no dominadas, manteniendo el orden original.
+        """
+        front: list[tuple[str, Phrase, dict[str, float]]] = []
+
+        # Se comprueba cada propuesta frente a todas las demás
+        for idx, item_a in enumerate(evaluated):
+            metrics_a = item_a[2]
+
+            # Una propuesta queda descartada si existe otra que la domina
+            is_dominated = any(
+                idx != other_idx and self.dominates(item_b[2], metrics_a, keys=keys)
+                for other_idx, item_b in enumerate(evaluated)
+            )
+
+            # Se conservan las propuestas que ofrecen un equilibrio propio entre métricas
+            if not is_dominated:
+                front.append(item_a)
+
+        return front
