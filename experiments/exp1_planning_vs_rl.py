@@ -245,7 +245,7 @@ def run_experiment_1(
         ql_episodes: Episodios de entrenamiento por frase para Q-Learning.
         progression: Progresión de blues sobre la que evaluar.
         output_dir: Carpeta donde guardar el CSV y las gráficas.
-        export_midi: Si es True, exporta el solo de seed=0 por cada configuración.
+        export_midi: Si es True, exporta el solo de mejor seed por cada configuración.
 
     Returns:
         Diccionario con las medias y desviaciones típicas por configuración.
@@ -377,7 +377,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--no-midi",
         action="store_true",
-        help="Desactiva la exportación de archivos MIDI de muestra (seed=0).",
+        help="Desactiva la exportación de archivos MIDI de muestra.",
     )
     return parser.parse_args()
 

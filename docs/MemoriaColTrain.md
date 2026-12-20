@@ -379,8 +379,68 @@ Sobre este modelo se comparan dos regímenes institucionales:
 
 El propósito del diseño de mecanismos es comprobar si estas reglas desplazan el Equilibrio de Nash desde $(D,D)$ hasta $(C,C)$, logrando un perfil que sea a la vez **óptimo de Pareto** (ningún jugador puede mejorar su pago sin empeorar al otro) y el que maximiza el bienestar colectivo $W = U_1 + U_2$.
 
-# 6. Experimentos
-TO-DO
+# 6. Metodología y resultados experimentales
+## 6.1. Protocolo experimental
+La evaluación de ColTrain se organiza en cuatro experimentos independientes orientados a validar cada capa del sistema: planificación y aprendizaje individual, robustez ante agentes deshonestos, optimización multiobjetivo con arco dramático e incentivos estratégicos en Teoría de Juegos.
+
+Todos los experimentos utilizan la progresión estándar en Do mayor (`blues_C_standard`, 12 compases / 6 frases) con **$N = 30$ semillas independientes** por configuración, reportando media y desviación típica ($\mu \pm \sigma$) sobre las métricas de `CriticAgent` y los indicadores propios de cada prueba (mensajes ACL, reputación final, alineación al arco o tiempo de ejecución). La batería es reproducible mediante CLI, generando tablas CSV, gráficas PNG y muestras MIDI representativas (`s0` en configuraciones deterministas y la mejor semilla en las estocásticas; esta selección es únicamente para inspección auditiva y no altera el cálculo estadístico sobre las 30 semillas). A continuación, la secuencia de comandos a introducir para la ejecución de los experimentos:
+```bash
+# Experimento 1 - MDP VS RL
+python -m experiments.exp1_planning_vs_rl --seeds 30
+
+# Experimento 2 - CNP
+python -m experiments.exp2_cnp_reputation --seeds 30
+
+# Experimento 3 - Frente de Pareto y BDI
+python -m experiments.exp3_pareto_bdi --seeds 30
+
+# Experimento 4 - Equilibrio de Nash vVS óptimo de Pareto
+python -m experiments.exp4_game_theory --seeds 30
+```
+
+Con $N = 30$, las mejores semillas registradas por configuración son `s16` (`Random`), `s12` (`Reactive`), `s0` (*VI Formal y Expresivo*), `s21` (`Q-Learning`), `s22` (CNP) y `s19` (`DirectorBDI` honesto y con deshonesto). Para poder generar los archivos MIDI, *Piano Roll* en PNG y las trazas ACL, en formato JSON, de los mejores resultados sin necesidad de ejecutar los experimentos, será necesario ejecutar este bloque:
+```bash
+# Experimento 1
+python -m src.main --mode random --progression blues_C_standard --seed 16
+python -m src.main --mode reactive --progression blues_C_standard --seed 12
+python -m src.main --mode formal_vi --gamma 0.10 --progression blues_C_standard --seed 0
+python -m src.main --mode formal_vi --gamma 0.95 --progression blues_C_standard --seed 0
+python -m src.main --mode qlearning --gamma 0.95 --progression blues_C_standard --seed 21
+
+# Experimento 3
+python -m src.main --mode expressive_vi --gamma 0.95 --progression blues_C_standard --seed 0
+python -m src.main --mode cnp --gamma 0.95 --progression blues_C_standard --seed 22
+
+# Experimentos 2, 3 y 4
+python -m src.main --mode bdi --gamma 0.95 --progression blues_C_standard --seed 19
+python -m src.main --mode bdi --with-dishonest --gamma 0.95 --progression blues_C_standard --seed 19
+```
+
+## 6.2. Experimento 1: planificación MDP frente a aprendizaje por refuerzo (*Q-Learning*)
+Se comparan cinco configuraciones sobre `FormalProfile`: dos líneas base (`Random` y `Reactive`), dos planificadores exactos por *Value Iteration* ($\gamma = 0{,}10$ y $\gamma = 0{,}95$) y un agente libre de modelo (`Q-Learning`, entrenado 1500 episodios por frase con $\gamma = 0{,}95$).
+
+| Configuración | Armonía | Coherencia | Variedad | Expresividad | Media global | Tiempo (ms) |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| `Random` | $0{,}422 \pm 0{,}071$ | $0{,}393 \pm 0{,}065$ | $0{,}753 \pm 0{,}032$ | $0{,}486 \pm 0{,}074$ | $0{,}513 \pm 0{,}030$ | $0{,}05 \pm 0{,}01$ |
+| `Reactive` | $0{,}852 \pm 0{,}017$ | $0{,}934 \pm 0{,}026$ | $0{,}484 \pm 0{,}031$ | $0{,}228 \pm 0{,}036$ | $0{,}624 \pm 0{,}016$ | $0{,}11 \pm 0{,}02$ |
+| `VI (g=0.10)` | $0{,}985 \pm 0{,}000$ | $0{,}928 \pm 0{,}000$ | $0{,}523 \pm 0{,}000$ | $0{,}476 \pm 0{,}000$ | **$0{,}728 \pm 0{,}000$** | $240{,}6 \pm 5{,}7$ |
+| `VI (g=0.95)` | $0{,}976 \pm 0{,}000$ | **$0{,}938 \pm 0{,}000$** | $0{,}530 \pm 0{,}000$ | $0{,}457 \pm 0{,}000$ | $0{,}725 \pm 0{,}000$ | $623{,}2 \pm 18{,}6$ |
+| `Q-Learning` | $0{,}873 \pm 0{,}024$ | $0{,}801 \pm 0{,}025$ | $0{,}543 \pm 0{,}026$ | $0{,}480 \pm 0{,}025$ | $0{,}675 \pm 0{,}009$ | $228{,}6 \pm 1{,}8$ |
+
+Comparativa de métricas musicales entre configuraciones del Experimento 1:
+
+![Comparativa de métricas musicales entre configuraciones del Experimento 1](figures/exp1_comparison.png)
+
+Curva de convergencia de *Q-Learning* frente al óptimo de *Value Iteration*:
+
+![Curva de convergencia de Q-Learning frente al óptimo de Value Iteration](figures/exp1_ql_convergence.png)
+
+Todas las configuraciones logran una validez estructural del $100\,\%$ gracias a `ReactiveLayer`. De ambas comparativas se pueden realizar tres observaciones:
+
+- **La variedad aislada no garantiza musicalidad.** `Random` obtiene la mayor variedad ($0{,}753$) por su aleatoriedad, pero colapsa en armonía ($0{,}422$) y coherencia ($0{,}393$), confirmando la necesidad de evaluar múltiples dimensiones simultáneamente.
+- **Ventaja de la planificación y efecto de $\gamma$.** `VI (g=0.95)` alcanza $0{,}725$ de media global ($+41{,}2\,\%$ sobre `Random` y $+16{,}1\,\%$ sobre `Reactive`). Al ser la función de recompensa densa (valora cada paso), `VI (g=0.10)` obtiene una media muy cercana ($0{,}728$). No obstante, $\gamma = 0{,}95$ mejora la coherencia ($0{,}938$ frente a $0{,}928$) y la variedad ($0{,}530$ frente a $0{,}523$) a costa de $2{,}59\times$ más tiempo de cómputo.
+- **Compromiso entre *Value Iteration* (VI) y *Q-Learning* en las condiciones evaluadas.** Con 1500 episodios por frase, `Q-Learning` supera a `Reactive` en un $+8{,}0\,\%$ y alcanza el $93{,}0\,\%$ de la calidad global de `VI (g=0.95)` en un $63{,}3\,\%$ menos de tiempo ($228{,}6$ ms frente a $623{,}2$ ms). Este ahorro temporal **no debe interpretarse como una superioridad general de *Q-Learning***, sino como consecuencia del presupuesto fijo de episodios frente al número de iteraciones que requiere VI con $\gamma = 0{,}95$ (aumentar los episodios para igualar la calidad de VI elevaría su tiempo por encima de este). En términos prácticos, **planificar con VI es preferible** cuando el modelo $(P, R)$ es conocido y el espacio de estados es acotado (garantiza optimalidad exacta con $\sigma = 0$), mientras que ***Q-Learning* resulta ventajoso** cuando la dinámica o la recompensa son desconocidas —por ejemplo, retroalimentación de un músico humano— o cuando el espacio de estados crece combinatoriamente y dificulta barrer todo $S \times A$.
+
 
 # 7. Conclusiones
 TO-DO
