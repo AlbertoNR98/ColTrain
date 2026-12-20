@@ -330,8 +330,54 @@ La protección se basa en tres mecanismos:
 
 En conjunto, estos mecanismos permiten mantener separado el proceso de negociación de la evaluación de las propuestas. El CNP se ocupa de gestionar la interacción entre agentes, mientras que `CriticAgent` y `DirectorBDI` comprueban que las decisiones tomadas respeten los criterios musicales y de confianza establecidos.
 
-# 5. Selección de propuestas. Frente de Pareto
-TO-DO
+# 5. Optimización multiobjetivo, arco dramático y teoría de juegos
+## 5.1. Frente de Pareto y escalarización dinámica
+
+La evaluación de una frase musical no puede reducirse a una única medida de calidad, ya que mejorar un aspecto de la interpretación suele implicar renunciar parcialmente a otro. Priorizar las notas del acorde y su resolución en tiempos fuertes favorece la estabilidad armónica, mientras que introducir *blue notes*, síncopas y silencios aporta expresividad a costa de mayor tensión tonal.
+
+Para representar este compromiso, `CriticAgent` modela la evaluación como un problema de optimización multiobjetivo donde cada frase válida se describe mediante un vector de cuatro métricas:
+
+$$\mathbf{m}(x) = (m_{\text{arm}}, m_{\text{coh}}, m_{\text{var}}, m_{\text{exp}}) \in [0,1]^4$$
+
+correspondientes a armonía, coherencia melódica, variedad y expresividad. Dadas dos propuestas válidas $x$ e $y$, se dice que $x$ **domina en sentido de Pareto** a $y$ ($x \succ y$) cuando obtiene una puntuación igual o superior en todas las métricas y estrictamente superior en al menos una:
+
+$$\forall k \in \{1,\dots,4\},\quad m_k(x) \geq m_k(y) \qquad \text{y} \qquad \exists j \in \{1,\dots,4\},\quad m_j(x) > m_j(y)$$
+
+El **Frente de Pareto** reúne las propuestas no dominadas: soluciones eficientes en las que no es posible mejorar una métrica sin empeorar al menos otra. En ColTrain, `DirectorBDI` aplica `critic.pareto_front()` para descartar las propuestas dominadas antes de elegir la ganadora.
+
+No obstante, pertenecer al Frente de Pareto no implica que una propuesta sea adecuada para cualquier momento del solo. Para incorporar la dimensión temporal, `DirectorBDI` emplea una **escalarización dinámica** guiada por un arco dramático de seis fases (`DEFAULT_DRAMATIC_ARC`), que ajusta los pesos de las cuatro métricas a lo largo de los doce compases:
+
+| Frase (compases) | Acordes | Armonía | Coherencia | Variedad | Expresividad | Perfil favorecido |
+| :---: | :---: | :---: | :---: | :---: | :---: | :--- |
+| 1 (c. 1–2) | $\text{I}^7$ | $0{,}50$ | $0{,}35$ | $0{,}10$ | $0{,}05$ | Apertura estable (Formal) |
+| 2 (c. 3–4) | $\text{I}^7$ | $0{,}45$ | $0{,}35$ | $0{,}10$ | $0{,}10$ | Asentamiento armónico (Formal) |
+| 3 (c. 5–6) | $\text{IV}^7$ | $0{,}25$ | $0{,}20$ | $0{,}20$ | $0{,}35$ | Transición y tensión (Expresivo) |
+| 4 (c. 7–8) | $\text{I}^7$ | $0{,}15$ | $0{,}15$ | $0{,}20$ | $0{,}50$ | Crecimiento expresivo (Expresivo) |
+| 5 (c. 9–10) | $\text{V}^7\text{--}\text{IV}^7$ | $0{,}10$ | $0{,}10$ | $0{,}20$ | $0{,}60$ | Clímax del solo (Expresivo) |
+| 6 (c. 11–12) | $\text{I}^7\text{--}\text{V}^7$ | $0{,}50$ | $0{,}35$ | $0{,}10$ | $0{,}05$ | Resolución cadencial (Formal) |
+
+Las primeras frases priorizan estabilidad armónica y coherencia. En la sección central aumenta el peso de la variedad y la expresividad hasta alcanzar el clímax en la quinta frase; y la última recupera los criterios iniciales para un cierre estable. De este modo, la alternancia entre los perfiles Formal y Expresivo **emerge** de la coordinación sin imponer turnos fijos, manteniendo la autonomía de decisión de cada solista.
+
+## 5.2. Formulación en Teoría de Juegos y diseño de mecanismos
+Para analizar qué ocurre cuando los intereses individuales de los solistas entran en conflicto con la calidad colectiva, el Experimento 4 plantea un modelo de Teoría de Juegos con dos agentes: $J_1$ (perfil Formal si coopera) y $J_2$ (perfil Expresivo si coopera). Cada uno dispone de dos estrategias puras:
+
+- **Cooperar ($C$):** planificar honestamente mediante `PhraseMDP`, asumiendo un coste de esfuerzo $c_C = 0{,}20$ por frase activa.
+- **Defraudar ($D$):** adoptar el comportamiento de `DishonestSoloist`, declarando una utilidad inflada (`claimed_utility = 0.97`) y entregando frases triviales con coste nulo ($c_D = 0{,}00$).
+
+A lo largo de las seis frases del solo, el pago $u$ del jugador $i \in \{1,2\}$ en la frase $t$ viene dado por:
+
+$$u_i^{(t)} = 0{,}65 \cdot \text{win}_i^{(t)} + 1{,}00 \cdot Q^{(t)} \cdot \text{active}_i^{(t)} - c_i^{(t)}$$
+
+donde $\text{win}_i^{(t)} \in \{0,1\}$ indica si obtuvo la adjudicación, $\text{active}_i^{(t)} \in \{0,1\}$ si fue convocado al `CFP`, $Q^{(t)} \in [0,1]$ es la calidad media evaluada por `CriticAgent` y $c_i^{(t)}$ es el coste de esfuerzo. El pago final $U$ de cada jugador es la media de sus pagos por frase:
+
+$$U_i = \frac{1}{6}\sum_{t=1}^{6} u_i^{(t)}$$
+
+Sobre este modelo se comparan dos regímenes institucionales:
+
+- **Negociación sin verificación ni reputación (`NoRep_Unverified`):** el coordinador confía en la utilidad declarada y no penaliza el engaño. Defraudar evita el coste de esfuerzo y permite capturar adjudicaciones, llevando el juego al **Equilibrio de Nash** en $(D,D)$. Este resultado es **Pareto-ineficiente**, ya que la cooperación mutua $(C,C)$ mejora simultáneamente los pagos de ambos agentes y la calidad musical del solo.
+- **Interacción repetida con verificación y reputación (`Repeated_WithRep`):** se activan la auditoría preventiva y la exclusión de futuras rondas `CFP` cuando la reputación cae por debajo de `0.40` (Sección 4.4). Aunque defraudar ahorra esfuerzo en las primeras rondas, conduce rápidamente a la exclusión ($\text{active}_i^{(t)} = 0$) y a la pérdida de ingresos futuros.
+
+El propósito del diseño de mecanismos es comprobar si estas reglas desplazan el Equilibrio de Nash desde $(D,D)$ hasta $(C,C)$, logrando un perfil que sea a la vez **óptimo de Pareto** (ningún jugador puede mejorar su pago sin empeorar al otro) y el que maximiza el bienestar colectivo $W = U_1 + U_2$.
 
 # 6. Experimentos
 TO-DO
