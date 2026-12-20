@@ -441,6 +441,20 @@ Todas las configuraciones logran una validez estructural del $100\,\%$ gracias a
 - **Ventaja de la planificación y efecto de $\gamma$.** `VI (g=0.95)` alcanza $0{,}725$ de media global ($+41{,}2\,\%$ sobre `Random` y $+16{,}1\,\%$ sobre `Reactive`). Al ser la función de recompensa densa (valora cada paso), `VI (g=0.10)` obtiene una media muy cercana ($0{,}728$). No obstante, $\gamma = 0{,}95$ mejora la coherencia ($0{,}938$ frente a $0{,}928$) y la variedad ($0{,}530$ frente a $0{,}523$) a costa de $2{,}59\times$ más tiempo de cómputo.
 - **Compromiso entre *Value Iteration* (VI) y *Q-Learning* en las condiciones evaluadas.** Con 1500 episodios por frase, `Q-Learning` supera a `Reactive` en un $+8{,}0\,\%$ y alcanza el $93{,}0\,\%$ de la calidad global de `VI (g=0.95)` en un $63{,}3\,\%$ menos de tiempo ($228{,}6$ ms frente a $623{,}2$ ms). Este ahorro temporal **no debe interpretarse como una superioridad general de *Q-Learning***, sino como consecuencia del presupuesto fijo de episodios frente al número de iteraciones que requiere VI con $\gamma = 0{,}95$ (aumentar los episodios para igualar la calidad de VI elevaría su tiempo por encima de este). En términos prácticos, **planificar con VI es preferible** cuando el modelo $(P, R)$ es conocido y el espacio de estados es acotado (garantiza optimalidad exacta con $\sigma = 0$), mientras que ***Q-Learning* resulta ventajoso** cuando la dinámica o la recompensa son desconocidas —por ejemplo, retroalimentación de un músico humano— o cuando el espacio de estados crece combinatoriamente y dificulta barrer todo $S \times A$.
 
+## 6.3. Experimento 2: CNP, verificación y reputación frente a agentes deshonestos
+Se compara una ejecución de referencia con dos solistas honestos (`Honest_BDI`) frente a la incorporación de `DishonestSoloist` sin protección (`Dishonest_NoVerif`) y con auditoría preventiva y reputación (`Dishonest_WithVerif`).
+
+| Escenario | Armonía | Coherencia | Expresividad | Media global | Victoria deshonesta (%) | Reputación final | Fraudes | Mensajes ACL | Tiempo (ms) |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| `Honest_BDI` | $0{,}782 \pm 0{,}016$ | $0{,}958 \pm 0{,}015$ | $0{,}748 \pm 0{,}004$ | **$0{,}753 \pm 0{,}003$** | $0{,}0\,\%$ | — | $0{,}0$ | $42$ | $1336{,}8 \pm 14{,}8$ |
+| `Dishonest_NoVerif` | $0{,}201 \pm 0{,}058$ | $0{,}398 \pm 0{,}014$ | $0{,}162 \pm 0{,}063$ | $0{,}190 \pm 0{,}027$ | $100{,}0\,\%$ | $1{,}00$ | $0{,}0$ | $60$ | $1371{,}4 \pm 11{,}2$ |
+| `Dishonest_WithVerif` | $0{,}782 \pm 0{,}016$ | $0{,}958 \pm 0{,}015$ | $0{,}748 \pm 0{,}004$ | **$0{,}753 \pm 0{,}003$** | **$0{,}0\,\%$** | $0{,}20$ | $2{,}0$ | $48$ | $1357{,}2 \pm 14{,}7$ |
+
+En la siguiente figura se puede apreciar el impacto del agente deshonesto y de la capa de verificación/reputación en la calidad y en los mensajes ACL:
+
+![Impacto del agente deshonesto y de la capa de verificación/reputación en la calidad y en los mensajes ACL](figures/exp2_reputation_impact.png)
+
+En `Dishonest_NoVerif`, tal y como se puede apreciar en la gráfica superior, el agente deshonesto gana el $100\,\%$ de las frases con su puja inflada (`0.97`) y reduce la calidad global un **$-74{,}8\,\%$** ($0{,}753 \to 0{,}190$), hundiendo la variedad a $0{,}000$. Al activar la verificación y reputación, `DirectorBDI` detecta la discrepancia antes de emitir `ACCEPT_PROPOSAL` (`replan_count = 0.0`), recupera el **$100\,\%$ de la calidad de referencia** ($0{,}753$) y excluye al infractor tras dos incidentes (reputación $1{,}00 \to 0{,}60 \to 0{,}20 < 0{,}40$). Esta exclusión recorta además el tráfico en un **$-20{,}0\,\%$** respecto al escenario vulnerable ($48$ frente a $60$ mensajes ACL), con una sobrecarga temporal de solo $+20{,}4$ ms ($+1{,}5\,\%$) frente a `Honest_BDI`.
 
 # 7. Conclusiones
 TO-DO
