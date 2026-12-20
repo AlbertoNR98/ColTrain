@@ -68,7 +68,8 @@ coltrain/
 ├── experiments/
 │   ├── metrics.py               # Evaluación de solos, agregación (media/std) y exportación CSV
 │   ├── exp1_planning_vs_rl.py   # Exp 1: Random vs Reactive vs VI (g=0.1/0.95) vs Q-Learning
-│   └── exp2_cnp_reputation.py   # Exp 2: CNP honesto vs deshonesto sin/con verificación y reputación
+│   ├── exp2_cnp_reputation.py   # Exp 2: CNP honesto vs deshonesto sin/con verificación y reputación
+│   └── exp3_pareto_bdi.py       # Exp 3: Solistas individuales vs CNP fijo vs DirectorBDI + Pareto
 └── output/                      # Artefactos generados (.mid, .png, .json, .csv)
 ```
 
@@ -192,6 +193,29 @@ python -m experiments.exp2_cnp_reputation --seeds 30
 python -m experiments.exp2_cnp_reputation --seeds 6 --no-midi
 ```
 
+### Experimento 3: Frente de Pareto y Arco Dramático
+Analiza el compromiso multiobjetivo (Armonía vs. Expresividad) y la necesidad de la coordinación BDI comparando cuatro configuraciones sobre `blues_C_standard`, midiendo la alineación con el arco dramático, el reparto de victorias y la tasa de alternancia entre solistas:
+1. `Formal_Only`: solista formal actuando en solitario durante las 6 frases.
+2. `Expressive_Only`: solista expresivo actuando en solitario durante las 6 frases.
+3. `Fixed_Weighted_CNP`: negociación CNP con suma ponderada fija uniforme (`0.25` por métrica) y sin filtrado de Pareto.
+4. `DirectorBDI_Pareto`: sistema multiagente completo con `DirectorBDI`, pesos dinámicos por frase (arco dramático) y selección sobre el Frente de Pareto.
+
+#### Parámetros disponibles (`experiments.exp3_pareto_bdi`)
+| Parámetro | Valor por defecto | Descripción |
+| :--- | :--- | :--- |
+| `--seeds` | `30` | Número de semillas aleatorias ejecutadas por configuración para calcular media y desviación típica. |
+| `--output-dir` | `output` | Carpeta donde se guardan el CSV, las gráficas y los MIDIs de muestra. |
+| `--no-midi` | Desactivado | Si se indica, omite la exportación de los archivos `.mid` representativos (`seed=0`). |
+
+#### Ejemplos de ejecución
+```bash
+# Ejecución completa (30 semillas + exportación MIDI de muestra)
+python -m experiments.exp3_pareto_bdi --seeds 30
+
+# Prueba rápida sin exportar archivos MIDI
+python -m experiments.exp3_pareto_bdi --seeds 6 --no-midi
+```
+
 ## Salida
 Los archivos generados se almacenan en el directorio `output/`:
 ```text
@@ -206,6 +230,11 @@ output/ # NOTA: Estos archivos son de ejemplo y varían según la ejecución
 │   └── exp1_vi_g095_s0.mid
 ├── exp2_summary.csv
 ├── exp2_reputation_impact.png
-└── exp2_midis/
-    └── exp2_dishonest_withverif_s0.mid
+├── exp2_midis/
+│   └── exp2_dishonest_withverif_s0.mid
+├── exp3_summary.csv
+├── exp3_pareto_2d.png
+├── exp3_dramatic_arc.png
+└── exp3_midis/
+    └── exp3_directorbdi_pareto_s0.mid
 ```
