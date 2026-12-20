@@ -257,8 +257,78 @@ La comparación entre ambos algoritmos permite estudiar dos formas diferentes de
 
 En un entorno pequeño y completamente definido como el de ColTrain, la planificación exacta ofrece una referencia clara del comportamiento óptimo según la función de recompensa utilizada. *Q-Learning*, en cambio, permite estudiar hasta qué punto es posible aproximarse a ese comportamiento mediante aprendizaje por interacción, así como el coste computacional y la variabilidad asociados al entrenamiento.
 
-# 4. Interacción entre agentes. *Contract Net*
-TO-DO
+# 4. Capa multiagente: coordinación BDI, comunicación y reputación
+## 4.1. Arquitectura deliberativa del coordinador (`DirectorBDI`)
+Mientras que los solistas se encargan de generar cada frase siguiendo sus propios criterios musicales, construir un solo completo y coherente requiere tener en cuenta la evolución de la interpretación en su conjunto. En ColTrain, esta tarea corresponde a `DirectorBDI` (`src/agents/director.py`), implementado siguiendo la arquitectura deliberativa **BDI** (*Beliefs–Desires–Intentions*).
+
+Esta arquitectura organiza el estado interno del coordinador en tres elementos:
+
+- **Creencias (`DirectorBeliefs`):** contienen la información que el director mantiene sobre el estado de la interpretación y los agentes participantes. Entre otros datos, almacenan la progresión armónica, la última altura MIDI interpretada (`prev_pitch`), el historial de frases aceptadas, el número de adjudicaciones de cada solista (`win_counts`), las soluciones del Frente de Pareto, los incidentes de fraude (`fraud_events`), el número de replanificaciones (`replan_count`) y la reputación de cada agente, inicializada en $1{,}00$ dentro del intervalo $[0,1]$.
+- **Deseos (`DirectorDesires`):** representan los objetivos que debe cumplir el solo. Incluyen el arco dramático, definido mediante seis vectores de pesos que se explicarán en la Sección 5.1, y varios parámetros relacionados con la calidad y la confianza. Entre ellos se encuentran la utilidad mínima aceptable (`min_quality_threshold = 0.45`), la reputación mínima necesaria para participar (`min_reputation_threshold = 0.40`), la diferencia máxima permitida entre la utilidad declarada y la obtenida en la evaluación (`fraud_gap_threshold = 0.25`), así como las variaciones de reputación por fraude (`reputation_penalty = 0.40`) y por una entrega honesta (`reputation_reward = 0.05`).
+- **Intenciones (`DirectorIntention`):** representan las decisiones concretas que el director se compromete a ejecutar. Cada intención está asociada a una frase (`phrase_id`) e incluye los pesos musicales que se utilizarán para evaluarla, los solistas que pueden participar después de aplicar el filtro de reputación y el número de intento. Este último permite distinguir entre la convocatoria inicial (`attempt = 1`) y las posibles replanificaciones (`attempt >= 2`).
+
+Para cada frase, el director consulta su estado interno mediante `deliberate()`, selecciona los agentes que pueden participar e inicia una negociación. Una vez recibidas las propuestas, evalúa las candidatas, decide a quién adjudicar la frase y actualiza sus creencias antes de continuar.
+
+El coordinador también incorpora un mecanismo de reconsideración limitado a dos replanificaciones (`max_replans = 2`). Si una propuesta incumple alguna restricción o no alcanza los niveles mínimos de calidad y honestidad establecidos, el director puede excluir al agente responsable y lanzar una nueva convocatoria (*re-CFP*). De esta forma, las decisiones no quedan fijadas de antemano, sino que pueden revisarse cuando la información obtenida durante la ejecución lo justifica.
+
+## 4.2. Comunicación FIPA-ACL y ontología `blues_12bar_v1`
+La comunicación entre el director y los solistas se realiza mediante mensajes estructurados basados en el estándar **FIPA-ACL**, implementados en `src/protocol/acl.py` y `src/protocol/bus.py`. Esta solución evita que los agentes dependan directamente de los métodos internos de otros objetos y permite mantener separadas sus responsabilidades.
+
+Cada mensaje (`ACLMessage`) contiene los siguientes campos: el acto comunicativo o performativo (`Performative`), el emisor (`sender`), el destinatario (`receiver`), un identificador de conversación (`conversation_id`), el contenido (`content`), el protocolo utilizado (`contract-net`) y la ontología compartida (`blues_12bar_v1`), además de una marca temporal.
+
+Los performativos implementados cubren las distintas etapas de la negociación:
+
+- `CFP` (*Call for Proposals*): el director solicita propuestas para una frase concreta. El mensaje incluye su especificación (`PhraseSpec`), el número de candidatas que se esperan y los pesos de evaluación correspondientes.
+- `PROPOSE` y `REFUSE`: los solistas responden presentando sus candidatas y la utilidad estimada (`claimed_utility`), o rechazan la convocatoria cuando no pueden trabajar con el modo musical solicitado.
+- `ACCEPT_PROPOSAL` y `REJECT_PROPOSAL`: el director comunica la adjudicación de la frase al agente seleccionado y notifica el rechazo al resto.
+- `INFORM` y `FAILURE`: permiten confirmar la entrega de la frase o comunicar que se ha producido algún problema durante su ejecución.
+
+Todos estos intercambios pasan por un buzón central en memoria (`MessageBus`), que se encarga de registrar los agentes, distribuir los mensajes mediante `broadcast` y recuperar aquellos que cumplen los filtros de destinatario, performativo e identificador de conversación.
+
+Además, `MessageBus.export_trace()` permite guardar automáticamente los intercambios en archivos JSON (`trace_*.json`). Estas trazas facilitan la depuración del sistema y permiten analizar posteriormente las conversaciones entre agentes, así como contabilizar el número de mensajes intercambiados durante los experimentos.
+
+La utilización de una ontología común (`blues_12bar_v1`) permite que todos los participantes trabajen con las mismas estructuras de datos y den el mismo significado a conceptos como `PhraseSpec`, `Phrase`, las métricas musicales o las utilidades declaradas. De este modo, es posible incorporar nuevos solistas o agentes con comportamientos diferentes sin tener que modificar el sistema de comunicación.
+
+## 4.3. *Contract Net Protocol* frente a mecanismos de subasta
+La asignación de cada frase se realiza mediante el protocolo ***Contract Net*** (CNP), implementado en `src/protocol/cnp.py`. Su funcionamiento se divide en cuatro fases:
+
+1. **Convocatoria:** el director difunde un mensaje `CFP` solicitando propuestas a los solistas disponibles.
+2. **Presentación de propuestas:** los agentes responden mediante `PROPOSE` o `REFUSE`, según puedan participar o no.
+3. **Adjudicación:** el director evalúa las propuestas y comunica su decisión mediante `ACCEPT_PROPOSAL` y `REJECT_PROPOSAL`.
+4. **Entrega:** el agente seleccionado entrega la frase y confirma la operación mediante `INFORM`.
+
+En una ejecución estándar con dos solistas honestos, cada frase genera siete mensajes ACL: dos convocatorias, dos propuestas, una aceptación, un rechazo y una confirmación de entrega. Por tanto, completar los doce compases requiere un total de 42 mensajes.
+
+Se ha elegido este protocolo frente a otros mecanismos de subasta porque se adapta mejor a las características del problema:
+
+- **Evaluación de propuestas multidimensional:** en una subasta convencional, los participantes suelen competir mediante una única oferta numérica. En ColTrain, sin embargo, cada propuesta es una frase musical que debe evaluarse atendiendo a cuatro criterios: armonía, coherencia, variedad y expresividad. Además, la importancia relativa de cada criterio depende del momento de la interpretación.
+- **Posibilidad de rechazar una convocatoria:** mediante `REFUSE`, un solista puede indicar que no está preparado para trabajar con un determinado modo musical. También puede presentar varias frases candidatas, lo que ofrece más posibilidades que una subasta basada exclusivamente en una puja.
+- **Separación entre negociación y selección:** `ContractNetProtocol` permite definir una función externa `ProposalSelector` para decidir qué propuesta resulta más adecuada. Esto facilita comparar distintos criterios de adjudicación sin modificar el funcionamiento del protocolo. En los experimentos se aprovecha esta posibilidad para estudiar un selector que confía en la utilidad declarada, otro basado en una suma ponderada fija y el selector verificado de `DirectorBDI`, que utiliza el Frente de Pareto.
+
+Por tanto, el CNP proporciona el mecanismo de comunicación y negociación, mientras que el criterio musical utilizado para seleccionar al ganador queda definido de forma independiente.
+
+## 4.4. Separación entre CNP y capa de verificación y reputación
+Aunque el protocolo CNP permite coordinar a los solistas, por sí solo no garantiza que las propuestas recibidas sean honestas. Un agente puede declarar una utilidad elevada para conseguir una adjudicación y entregar después una frase de calidad muy inferior a la prometida.
+
+Para estudiar este problema, ColTrain incorpora `DishonestSoloist` (`src/agents/dishonest.py`), un agente adversarial que utiliza una estrategia de tipo *bait-and-switch*: declara sistemáticamente una utilidad elevada (`claimed_utility = 0.97`), pero entrega frases triviales que requieren un esfuerzo mínimo.
+
+Cuando el coordinador utiliza un selector ingenuo que se basa únicamente en la utilidad declarada (`use_verification = False`), el agente deshonesto puede conseguir todas las adjudicaciones y reducir considerablemente la calidad musical del resultado.
+
+Para evitarlo, se ha añadido una capa de verificación y reputación independiente del protocolo de negociación, gestionada por `DirectorBDI` con la ayuda de `CriticAgent`. Así, la comunicación sigue realizándose mediante CNP, pero las propuestas se someten a una evaluación adicional antes de tomar la decisión definitiva. El funcionamiento de este mecanismo se muestra en la @fig-cnp-seq.
+
+![Flujo de una ronda CNP con auditoría preventiva, detección de fraude y gestión de reputación](figures/cnp-sequence.png)
+
+La protección se basa en tres mecanismos:
+
+1. **Auditoría preventiva durante la recepción de propuestas:** antes de enviar `ACCEPT_PROPOSAL`, el director evalúa las candidatas recibidas mediante `CriticAgent`. Este comprueba las restricciones estructurales y calcula su utilidad real. A continuación, se compara ese resultado con la utilidad declarada por cada agente. Si la diferencia supera `fraud_gap_threshold = 0.25`, se registra un posible fraude y se aplica la penalización correspondiente. De esta manera, el agente puede ser detectado antes de recibir la adjudicación. En el Experimento 2, este mecanismo permite neutralizar el fraude sin necesidad de iniciar nuevas rondas de negociación (`replan_count = 0.0`).
+2. **Verificación posterior a la entrega:** una vez recibido el mensaje `INFORM`, el director vuelve a evaluar la frase entregada. En esta ocasión comprueba tanto el cumplimiento de las restricciones como los umbrales de calidad y honestidad (`min_quality_threshold` y `fraud_gap_threshold`). Esta segunda comprobación permite detectar posibles diferencias entre la propuesta evaluada inicialmente y la frase que finalmente se entrega. Si se detecta un incumplimiento, el director puede iniciar una nueva convocatoria excluyendo al agente responsable.
+3. **Actualización de reputación y exclusión de agentes:** cada infracción reduce la reputación del agente en $0{,}40$, mientras que una entrega honesta permite recuperarla en incrementos de $0{,}05$, hasta alcanzar de nuevo el valor máximo de $1{,}00$. La reputación también influye en la puntuación utilizada para seleccionar las propuestas, mediante el factor:
+
+   $$0{,}3 + 0{,}7 \cdot \text{reputación}$$
+
+   En el caso del agente deshonesto, dos infracciones consecutivas reducen su reputación de $1{,}00$ a $0{,}60$ y, posteriormente, a $0{,}20$. Al quedar por debajo del umbral mínimo de participación (`min_reputation_threshold = 0.40`), deja de recibir nuevas convocatorias `CFP` a partir de la siguiente frase. Esto evita que siga participando en las negociaciones y reduce también el tráfico de mensajes innecesarios.
+
+En conjunto, estos mecanismos permiten mantener separado el proceso de negociación de la evaluación de las propuestas. El CNP se ocupa de gestionar la interacción entre agentes, mientras que `CriticAgent` y `DirectorBDI` comprueban que las decisiones tomadas respeten los criterios musicales y de confianza establecidos.
 
 # 5. Selección de propuestas. Frente de Pareto
 TO-DO

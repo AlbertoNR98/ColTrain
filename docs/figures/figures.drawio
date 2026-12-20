@@ -169,7 +169,7 @@
         </mxGraphModel>
     </diagram>
     <diagram id="z1Q0jKKb4ZwhV2GEfX-U" name="hybrid_soloist">
-        <mxGraphModel dx="858" dy="501" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="827" pageHeight="1169" math="0" shadow="0">
+        <mxGraphModel grid="1" page="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" pageScale="1" pageWidth="827" pageHeight="1169" math="0" shadow="0">
             <root>
                 <mxCell id="0"/>
                 <mxCell id="1" parent="0"/>
@@ -214,6 +214,107 @@
                 </mxCell>
                 <mxCell id="a5" edge="1" parent="1" source="react" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeWidth=1.8;strokeColor=#000000;endArrow=classic;" target="ext_out">
                     <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+            </root>
+        </mxGraphModel>
+    </diagram>
+    <diagram id="8eA6sKfSCmE9qciZSsim" name="cnp-sequence">
+        <mxGraphModel dx="858" dy="501" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="827" pageHeight="1169" math="0" shadow="0">
+            <root>
+                <mxCell id="0"/>
+                <mxCell id="1" parent="0"/>
+                <mxCell id="p_dir" parent="1" style="rounded=1;arcSize=16;whiteSpace=wrap;html=1;fontSize=11;fontFamily=Helvetica;fillColor=#27d2fc;strokeColor=#1cb5dc;strokeWidth=1.8;fontColor=#000000;" value="&lt;b&gt;DirectorBDI&lt;/b&gt;&lt;br&gt;(Coordinador)" vertex="1">
+                    <mxGeometry height="46" width="140" x="40" y="25" as="geometry"/>
+                </mxCell>
+                <mxCell id="p_hon" parent="1" style="rounded=1;arcSize=16;whiteSpace=wrap;html=1;fontSize=11;fontFamily=Helvetica;fillColor=#6efad6;strokeColor=#4fd1b0;strokeWidth=1.8;fontColor=#000000;" value="&lt;b&gt;Solistas Honestos&lt;/b&gt;&lt;br&gt;(Formal / Expresivo)" vertex="1">
+                    <mxGeometry height="46" width="150" x="290" y="25" as="geometry"/>
+                </mxCell>
+                <mxCell id="p_dis" parent="1" style="rounded=1;arcSize=16;whiteSpace=wrap;html=1;fontSize=11;fontFamily=Helvetica;fillColor=#fdba37;strokeColor=#e09e1f;strokeWidth=1.8;fontColor=#000000;" value="&lt;b&gt;DishonestSoloist&lt;/b&gt;&lt;br&gt;(Adversarial)" vertex="1">
+                    <mxGeometry height="46" width="150" x="545" y="25" as="geometry"/>
+                </mxCell>
+                <mxCell id="p_crit" parent="1" style="rounded=1;arcSize=16;whiteSpace=wrap;html=1;fontSize=11;fontFamily=Helvetica;fillColor=#c582fa;strokeColor=#a970d7;strokeWidth=1.8;fontColor=#000000;" value="&lt;b&gt;CriticAgent&lt;/b&gt;&lt;br&gt;(Verificador / Pareto)" vertex="1">
+                    <mxGeometry height="46" width="150" x="790" y="25" as="geometry"/>
+                </mxCell>
+                <mxCell id="l_dir" edge="1" parent="1" style="endArrow=none;dashed=1;html=1;strokeColor=#1cb5dc;strokeWidth=1.6;">
+                    <mxGeometry relative="1" as="geometry">
+                        <mxPoint x="110" y="71" as="sourcePoint"/>
+                        <mxPoint x="110" y="575" as="targetPoint"/>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="l_hon" edge="1" parent="1" style="endArrow=none;dashed=1;html=1;strokeColor=#4fd1b0;strokeWidth=1.6;">
+                    <mxGeometry relative="1" as="geometry">
+                        <mxPoint x="365" y="71" as="sourcePoint"/>
+                        <mxPoint x="365" y="575" as="targetPoint"/>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="l_dis" edge="1" parent="1" style="endArrow=none;dashed=1;html=1;strokeColor=#e09e1f;strokeWidth=1.6;">
+                    <mxGeometry relative="1" as="geometry">
+                        <mxPoint x="620" y="71" as="sourcePoint"/>
+                        <mxPoint x="620" y="575" as="targetPoint"/>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="l_crit" edge="1" parent="1" style="endArrow=none;dashed=1;html=1;strokeColor=#a970d7;strokeWidth=1.6;">
+                    <mxGeometry relative="1" as="geometry">
+                        <mxPoint x="865" y="71" as="sourcePoint"/>
+                        <mxPoint x="865" y="575" as="targetPoint"/>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="m1" edge="1" parent="1" style="endArrow=classic;html=1;strokeWidth=1.6;strokeColor=#000000;fontSize=10.5;fontFamily=Helvetica;fontColor=#000000;align=center;verticalAlign=bottom;" value="1. CFP (PhraseSpec, ontología blues_12bar_v1)">
+                    <mxGeometry relative="1" as="geometry">
+                        <mxPoint x="110" y="108" as="sourcePoint"/>
+                        <mxPoint x="365" y="108" as="targetPoint"/>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="m2" edge="1" parent="1" style="endArrow=classic;html=1;strokeWidth=1.6;strokeColor=#000000;fontSize=10.5;fontFamily=Helvetica;fontColor=#000000;align=center;verticalAlign=bottom;" value="1b. CFP (solo si reputación ≥ 0.40)">
+                    <mxGeometry relative="1" as="geometry">
+                        <mxPoint x="110" y="144" as="sourcePoint"/>
+                        <mxPoint x="620" y="144" as="targetPoint"/>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="m3" edge="1" parent="1" style="endArrow=classic;html=1;strokeWidth=1.6;strokeColor=#000000;fontSize=10.5;fontFamily=Helvetica;fontColor=#000000;align=center;verticalAlign=bottom;" value="2. PROPOSE (candidatas reales + utilidad estimada)">
+                    <mxGeometry relative="1" as="geometry">
+                        <mxPoint x="365" y="188" as="sourcePoint"/>
+                        <mxPoint x="110" y="188" as="targetPoint"/>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="m4" edge="1" parent="1" style="endArrow=classic;html=1;strokeWidth=1.6;strokeColor=#c98300;fontSize=10.5;fontFamily=Helvetica;fontColor=#000000;align=center;verticalAlign=bottom;" value="2b. PROPOSE (frase trivial + claimed_utility = 0.97)">
+                    <mxGeometry relative="1" as="geometry">
+                        <mxPoint x="620" y="224" as="sourcePoint"/>
+                        <mxPoint x="110" y="224" as="targetPoint"/>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="m5" edge="1" parent="1" style="endArrow=classic;html=1;strokeWidth=1.6;strokeColor=#a970d7;fontSize=10.5;fontFamily=Helvetica;fontColor=#000000;align=center;verticalAlign=bottom;" value="3. Verificar restricciones duras y evaluar 4 métricas">
+                    <mxGeometry relative="1" as="geometry">
+                        <mxPoint x="110" y="270" as="sourcePoint"/>
+                        <mxPoint x="865" y="270" as="targetPoint"/>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="m6" edge="1" parent="1" style="endArrow=classic;dashed=1;html=1;strokeWidth=1.6;strokeColor=#a970d7;fontSize=10.5;fontFamily=Helvetica;fontColor=#000000;align=center;verticalAlign=bottom;" value="4. Métricas reales + Frente de Pareto (detecta discrepancia fraude)">
+                    <mxGeometry relative="1" as="geometry">
+                        <mxPoint x="865" y="310" as="sourcePoint"/>
+                        <mxPoint x="110" y="310" as="targetPoint"/>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="bdi_box" parent="1" style="rounded=1;arcSize=14;whiteSpace=wrap;html=1;fontSize=10.5;fontFamily=Helvetica;fillColor=#eafaff;strokeColor=#27d2fc;strokeWidth=1.8;fontColor=#000000;align=left;spacingLeft=10;" value="&lt;b&gt;Deliberación DirectorBDI:&lt;/b&gt;&lt;br&gt;• Penaliza reputación del infractor (1.00 → 0.60 → 0.20)&lt;br&gt;• Excluye al infractor de futuros CFP si rep &lt; 0.40&lt;br&gt;• Selecciona ganadora en Frente de Pareto según pesos del arco dramático" vertex="1">
+                    <mxGeometry height="74" width="445" x="130" y="334" as="geometry"/>
+                </mxCell>
+                <mxCell id="m7" edge="1" parent="1" style="endArrow=classic;html=1;strokeWidth=1.6;strokeColor=#c98300;fontSize=10.5;fontFamily=Helvetica;fontColor=#000000;align=center;verticalAlign=bottom;" value="5. REJECT_PROPOSAL (fraude interceptado)">
+                    <mxGeometry relative="1" as="geometry">
+                        <mxPoint x="110" y="440" as="sourcePoint"/>
+                        <mxPoint x="620" y="440" as="targetPoint"/>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="m8" edge="1" parent="1" style="endArrow=classic;html=1;strokeWidth=1.6;strokeColor=#000000;fontSize=10.5;fontFamily=Helvetica;fontColor=#000000;align=center;verticalAlign=bottom;" value="6. ACCEPT_PROPOSAL (ganador) / REJECT_PROPOSAL (resto)">
+                    <mxGeometry relative="1" as="geometry">
+                        <mxPoint x="110" y="484" as="sourcePoint"/>
+                        <mxPoint x="365" y="484" as="targetPoint"/>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="m9" edge="1" parent="1" style="endArrow=classic;html=1;strokeWidth=1.6;strokeColor=#000000;fontSize=10.5;fontFamily=Helvetica;fontColor=#000000;align=center;verticalAlign=bottom;" value="7. INFORM (entrega confirmada → se añade al solo)">
+                    <mxGeometry relative="1" as="geometry">
+                        <mxPoint x="365" y="532" as="sourcePoint"/>
+                        <mxPoint x="110" y="532" as="targetPoint"/>
+                    </mxGeometry>
                 </mxCell>
             </root>
         </mxGraphModel>
