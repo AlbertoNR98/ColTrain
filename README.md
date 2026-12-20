@@ -69,7 +69,8 @@ coltrain/
 │   ├── metrics.py               # Evaluación de solos, agregación (media/std) y exportación CSV
 │   ├── exp1_planning_vs_rl.py   # Exp 1: Random vs Reactive vs VI (g=0.1/0.95) vs Q-Learning
 │   ├── exp2_cnp_reputation.py   # Exp 2: CNP honesto vs deshonesto sin/con verificación y reputación
-│   └── exp3_pareto_bdi.py       # Exp 3: Solistas individuales vs CNP fijo vs DirectorBDI + Pareto
+│   ├── exp3_pareto_bdi.py       # Exp 3: Solistas individuales vs CNP fijo vs DirectorBDI + Pareto
+│   └── exp4_game_theory.py      # Exp 4: Equilibrio de Nash vs Óptimo de Pareto en juego
 └── output/                      # Artefactos generados (.mid, .png, .json, .csv)
 ```
 
@@ -216,6 +217,27 @@ python -m experiments.exp3_pareto_bdi --seeds 30
 python -m experiments.exp3_pareto_bdi --seeds 6 --no-midi
 ```
 
+### Experimento 4: Equilibrio de Nash vs. Óptimo de Pareto en Juego Repetido
+Modela la interacción estratégica entre dos solistas que eligen entre **Cooperar** (`C`) (puja honesta con coste de esfuerzo) y **Defraudar** (`D`) (puja inflada sin esfuerzo) evaluando los 4 perfiles `(C, C)`, `(C, D)`, `(D, C)` y `(D, D)` bajo dos regímenes:
+1. `NoRep_Unverified`: sin verificación ni reputación; reproduce un Dilema del Prisionero donde `(D, D)` es el Equilibrio de Nash egoísta y la calidad musical colapsa.
+2. `Repeated_WithRep`: interacción repetida con verificación y reputación BDI; la penalización y exclusión futura convierten a `(C, C)` simultáneamente en Equilibrio de Nash y Óptimo de Pareto.
+
+#### Parámetros disponibles (`experiments.exp3_pareto_bdi`)
+| Parámetro | Valor por defecto | Descripción |
+| :--- | :--- | :--- |
+| `--seeds` | `30` | Número de semillas aleatorias ejecutadas por configuración para calcular media y desviación típica. |
+| `--output-dir` | `output` | Carpeta donde se guardan el CSV, las gráficas y los MIDIs de muestra. |
+| `--no-midi` | Desactivado | Si se indica, omite la exportación de los archivos `.mid` representativos (`seed=0`). |
+
+#### Ejemplos de ejecución
+```bash
+# Ejecución completa (30 semillas + exportación MIDI de muestra)
+python -m experiments.exp4_game_theory --seeds 30
+
+# Prueba rápida sin exportar archivos MIDI
+python -m experiments.exp4_game_theory --seeds 6 --no-midi
+```
+
 ## Salida
 Los archivos generados se almacenan en el directorio `output/`:
 ```text
@@ -235,6 +257,10 @@ output/ # NOTA: Estos archivos son de ejemplo y varían según la ejecución
 ├── exp3_summary.csv
 ├── exp3_pareto_2d.png
 ├── exp3_dramatic_arc.png
-└── exp3_midis/
-    └── exp3_directorbdi_pareto_s0.mid
+├── exp3_midis/
+│   └── exp3_directorbdi_pareto_s0.mid
+├── exp4_summary.csv
+├── exp4_nash_vs_pareto.png
+└── exp4_midis/
+    └── exp4_repeated_withrep_cc_s0.mid
 ```
