@@ -314,7 +314,7 @@ Para estudiar este problema, ColTrain incorpora `DishonestSoloist` (`src/agents/
 
 Cuando el coordinador utiliza un selector ingenuo que se basa únicamente en la utilidad declarada (`use_verification = False`), el agente deshonesto puede conseguir todas las adjudicaciones y reducir considerablemente la calidad musical del resultado.
 
-Para evitarlo, se ha añadido una capa de verificación y reputación independiente del protocolo de negociación, gestionada por `DirectorBDI` con la ayuda de `CriticAgent`. Así, la comunicación sigue realizándose mediante CNP, pero las propuestas se someten a una evaluación adicional antes de tomar la decisión definitiva. El funcionamiento de este mecanismo se muestra en la @fig-cnp-seq.
+Para evitarlo, se ha añadido una capa de verificación y reputación independiente del protocolo de negociación, gestionada por `DirectorBDI` con la ayuda de `CriticAgent`. Así, la comunicación sigue realizándose mediante CNP, pero las propuestas se someten a una evaluación adicional antes de tomar la decisión definitiva. El funcionamiento de este mecanismo se muestra en la siguiente figura:
 
 ![Flujo de una ronda CNP con auditoría preventiva, detección de fraude y gestión de reputación](figures/cnp-sequence.png)
 
@@ -417,7 +417,7 @@ python -m src.main --mode bdi --with-dishonest --gamma 0.95 --progression blues_
 ```
 
 ## 6.2. Experimento 1: planificación MDP frente a aprendizaje por refuerzo (*Q-Learning*)
-Se comparan cinco configuraciones sobre `FormalProfile`: dos líneas base (`Random` y `Reactive`), dos planificadores exactos por *Value Iteration* ($\gamma = 0{,}10$ y $\gamma = 0{,}95$) y un agente libre de modelo (`Q-Learning`, entrenado 1500 episodios por frase con $\gamma = 0{,}95$).
+El primer experimento estudia hasta qué punto la planificación secuencial mejora la calidad de las frases generadas frente a las estrategias aleatorias y reactivas. Para ello, se comparan cinco configuraciones sobre `FormalProfile`: dos líneas base (`Random` y `Reactive`), dos planificadores exactos por *Value Iteration* ($\gamma = 0{,}10$ y $\gamma = 0{,}95$) y un agente libre de modelo (`Q-Learning`, entrenado 1500 episodios por frase con $\gamma = 0{,}95$).
 
 | Configuración | Armonía | Coherencia | Variedad | Expresividad | Media global | Tiempo (ms) |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
@@ -435,13 +435,19 @@ Curva de convergencia de *Q-Learning* frente al óptimo de *Value Iteration*:
 
 ![Curva de convergencia de Q-Learning frente al óptimo de Value Iteration](figures/exp1_ql_convergence.png)
 
-Todas las configuraciones logran una validez estructural del $100\,\%$ gracias a `ReactiveLayer`. De ambas comparativas se pueden realizar tres observaciones:
+Todas las configuraciones logran una validez estructural del $100\,\%$ gracias a `ReactiveLayer`. Sin embargo, las diferencias entre sus resultados muestran que cumplir las condiciones estructurales no es suficiente para generar frases musicalmente satisfactorias.
 
-- **La variedad aislada no garantiza musicalidad.** `Random` obtiene la mayor variedad ($0{,}753$) por su aleatoriedad, pero colapsa en armonía ($0{,}422$) y coherencia ($0{,}393$), confirmando la necesidad de evaluar múltiples dimensiones simultáneamente.
+De ambas métricas se pueden realizar tres observaciones:
+
+- **La variedad aislada no garantiza musicalidad.** `Random` obtiene la mayor variedad ($0{,}753$) por su aleatoriedad, pero presenta resultados considerablemente inferiores en armonía ($0{,}422$) y coherencia ($0{,}393$), confirmando la necesidad de evaluar múltiples dimensiones simultáneamente.
 - **Ventaja de la planificación y efecto de $\gamma$.** `VI (g=0.95)` alcanza $0{,}725$ de media global ($+41{,}2\,\%$ sobre `Random` y $+16{,}1\,\%$ sobre `Reactive`). Al ser la función de recompensa densa (valora cada paso), `VI (g=0.10)` obtiene una media muy cercana ($0{,}728$). No obstante, $\gamma = 0{,}95$ mejora la coherencia ($0{,}938$ frente a $0{,}928$) y la variedad ($0{,}530$ frente a $0{,}523$) a costa de $2{,}59\times$ más tiempo de cómputo.
 - **Compromiso entre *Value Iteration* (VI) y *Q-Learning* en las condiciones evaluadas.** Con 1500 episodios por frase, `Q-Learning` supera a `Reactive` en un $+8{,}0\,\%$ y alcanza el $93{,}0\,\%$ de la calidad global de `VI (g=0.95)` en un $63{,}3\,\%$ menos de tiempo ($228{,}6$ ms frente a $623{,}2$ ms). Este ahorro temporal **no debe interpretarse como una superioridad general de *Q-Learning***, sino como consecuencia del presupuesto fijo de episodios frente al número de iteraciones que requiere VI con $\gamma = 0{,}95$ (aumentar los episodios para igualar la calidad de VI elevaría su tiempo por encima de este). En términos prácticos, **planificar con VI es preferible** cuando el modelo $(P, R)$ es conocido y el espacio de estados es acotado (garantiza optimalidad exacta con $\sigma = 0$), mientras que ***Q-Learning* resulta ventajoso** cuando la dinámica o la recompensa son desconocidas —por ejemplo, retroalimentación de un músico humano— o cuando el espacio de estados crece combinatoriamente y dificulta barrer todo $S \times A$.
 
+En conjunto, el experimento confirma que la planificación mediante MDP proporciona los mejores resultados globales dentro de las configuraciones evaluadas. Por su parte, *Q-Learning* demuestra que es posible aproximarse a ese rendimiento sin disponer de un modelo explícito de transición y recompensa, aunque con una ligera pérdida de calidad y una mayor variabilidad entre ejecuciones.
+
 ## 6.3. Experimento 2: CNP, verificación y reputación frente a agentes deshonestos
+El segundo experimento analiza la robustez del protocolo de coordinación cuando uno de los participantes intenta obtener ventaja mediante declaraciones engañosas.
+
 Se compara una ejecución de referencia con dos solistas honestos (`Honest_BDI`) frente a la incorporación de `DishonestSoloist` sin protección (`Dishonest_NoVerif`) y con auditoría preventiva y reputación (`Dishonest_WithVerif`).
 
 | Escenario | Armonía | Coherencia | Expresividad | Media global | Victoria deshonesta (%) | Reputación final | Fraudes | Mensajes ACL | Tiempo (ms) |
@@ -454,7 +460,71 @@ En la siguiente figura se puede apreciar el impacto del agente deshonesto y de l
 
 ![Impacto del agente deshonesto y de la capa de verificación/reputación en la calidad y en los mensajes ACL](figures/exp2_reputation_impact.png)
 
-En `Dishonest_NoVerif`, tal y como se puede apreciar en la gráfica superior, el agente deshonesto gana el $100\,\%$ de las frases con su puja inflada (`0.97`) y reduce la calidad global un **$-74{,}8\,\%$** ($0{,}753 \to 0{,}190$), hundiendo la variedad a $0{,}000$. Al activar la verificación y reputación, `DirectorBDI` detecta la discrepancia antes de emitir `ACCEPT_PROPOSAL` (`replan_count = 0.0`), recupera el **$100\,\%$ de la calidad de referencia** ($0{,}753$) y excluye al infractor tras dos incidentes (reputación $1{,}00 \to 0{,}60 \to 0{,}20 < 0{,}40$). Esta exclusión recorta además el tráfico en un **$-20{,}0\,\%$** respecto al escenario vulnerable ($48$ frente a $60$ mensajes ACL), con una sobrecarga temporal de solo $+20{,}4$ ms ($+1{,}5\,\%$) frente a `Honest_BDI`.
+En `Dishonest_NoVerif`, tal y como se puede apreciar en la gráfica superior, el agente deshonesto gana el $100\,\%$ de las frases con su puja inflada (`0.97`) y reduce la calidad global un **$-74{,}8\,\%$** ($0{,}753 \to 0{,}190$), hundiendo la variedad a $0{,}000$. 
+
+Al activar la verificación y reputación, `DirectorBDI` detecta la discrepancia antes de emitir `ACCEPT_PROPOSAL` (`replan_count = 0.0`), recupera el **$100\,\%$ de la calidad de referencia** ($0{,}753$) y excluye al infractor tras dos incidentes (reputación $1{,}00 \to 0{,}60 \to 0{,}20 < 0{,}40$). Esta exclusión recorta además el tráfico en un **$-20{,}0\,\%$** respecto al escenario vulnerable ($48$ frente a $60$ mensajes ACL), con una sobrecarga temporal de solo $+20{,}4$ ms ($+1{,}5\,\%$) frente a `Honest_BDI`.
+
+Los resultados del experimento ponen de manifiesto que la verificación no solo permite detectar comportamientos deshonestos, sino que también evita que estos sigan consumiendo recursos de comunicación una vez identificados. En la configuración evaluada, la combinación de auditoría preventiva y reputación permite recuperar completamente la calidad musical de referencia.
+
+## 6.4. Experimento 3: Frente de Pareto y arco dramático
+El tercer experimento estudia cómo influye el criterio de selección del coordinador en la distribución de las frases entre solistas con preferencias musicales diferentes.
+
+En esta prueba se comparan los solistas individuales (`Formal_Only`, `Expressive_Only`), una negociación CNP con suma ponderada fija (`Fixed_Weighted_CNP`, pesos de $0{,}25$) y la arquitectura completa (`DirectorBDI_Pareto`).
+
+Además de las métricas musicales, se consideran dos indicadores específicos: `arc_score`, que mide la correspondencia entre las características musicales de cada frase y los pesos establecidos por el arco dramático, y la tasa de alternancia entre los solistas.
+
+| Configuración | Armonía | Coherencia | Expresividad | Media unif. | `arc_score` | Vict. (F / E) | Alternancia | Tiempo (ms) |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| `Formal_Only` | $0{,}976 \pm 0{,}000$ | $0{,}938 \pm 0{,}000$ | $0{,}457 \pm 0{,}000$ | $0{,}725 \pm 0{,}000$ | $0{,}739 \pm 0{,}000$ | $6{,}00 / 0{,}00$ | $0{,}00$ | $644{,}8 \pm 51{,}2$ |
+| `Expressive_Only` | $0{,}670 \pm 0{,}000$ | $0{,}934 \pm 0{,}000$ | $0{,}957 \pm 0{,}000$ | $0{,}762 \pm 0{,}000$ | $0{,}806 \pm 0{,}000$ | $0{,}00 / 6{,}00$ | $0{,}00$ | $727{,}5 \pm 25{,}5$ |
+| `Fixed_Weighted_CNP` | $0{,}686 \pm 0{,}029$ | $0{,}926 \pm 0{,}015$ | $0{,}948 \pm 0{,}027$ | $0{,}765 \pm 0{,}005$ | $0{,}808 \pm 0{,}008$ | $0{,}13 / 5{,}87$ | $0{,}05$ | $1374{,}7 \pm 23{,}1$ |
+| `DirectorBDI_Pareto` | $0{,}782 \pm 0{,}016$ | **$0{,}958 \pm 0{,}015$** | $0{,}748 \pm 0{,}004$ | $0{,}753 \pm 0{,}003$ | **$0{,}858 \pm 0{,}002$** | **$3{,}00 / 3{,}00$** | **$0{,}40$** | $1397{,}4 \pm 53{,}0$ |
+
+Para evaluar los resultados de este experimento, se comentarán dos gráficas:
+
+1. Mapa 2D Armonía-Expresividad con ofertas candidatas, Frente de Pareto y las selecciones realizadas por `DirectorBDI`:
+
+![Mapa 2D Armonía–Expresividad con ofertas candidatas, Frente de Pareto y selecciones de DirectorBDI](figures/exp3_pareto_2d.png)
+
+2. Evolución frase a frase de Armonía y Expresividad en `DirectorBDI_Pareto` frente a `Fixed_Weighted_CNP`:
+
+![Evolución frase a frase de Armonía y Expresividad en DirectorBDI_Pareto frente a Fixed_Weighted_CNP](figures/exp3_dramatic_arc.png)
+
+Los perfiles individuales confirman el compromiso multiobjetivo: `Formal_Only` domina en armonía ($0{,}976$ frente a $0{,}670$) y `Expressive_Only` en expresividad ($0{,}957$ frente a $0{,}457$). Con pesos fijos (`Fixed_Weighted_CNP`), la mayor media uniforme del perfil Expresivo deriva en un monopolio casi total: se adjudica **$5{,}87$ de las $6$ frases ($97{,}8\,\%$)**. Este resultado muestra una limitación importante de la escalarización estática: aunque permite comparar propuestas mediante una puntuación única, no garantiza un reparto equilibrado ni una evolución musical adaptada a la estructura de la pieza.
+
+La configuración `DirectorBDI_Pareto` presenta un comportamiento diferente: filtra primero las candidatas dominadas y aplica los pesos correspondientes a cada fase del arco dramático, logrando un reparto equilibrado **$3{,}00 / 3{,}00$** (apertura y cierre Formales; desarrollo y clímax Expresivos). Esta distribución eleva el `arc_score` a $0{,}858$ ($+16{,}0\,\%$ sobre `Formal_Only` y $+6{,}2\,\%$ sobre `Fixed_Weighted_CNP`) y alcanza la mayor coherencia melódica global ($0{,}958$), con una sobrecarga temporal de apenas $+1{,}7\,\%$ ($+22{,}7$ ms) frente a `Fixed_Weighted_CNP`.
+
+En conjunto, los resultados respaldan el uso combinado del Frente de Pareto y del arco dramático cuando el objetivo no es únicamente maximizar una puntuación global, sino construir una interpretación en la que las preferencias de distintos agentes contribuyan a una evolución musical equilibrada.
+
+## 6.5. Experimento 4: Equilibrio de Nash frente a óptimo de Pareto
+El último experimento analiza cómo influyen los mecanismos institucionales de verificación y reputación en los incentivos de los agentes. Para ello, se evalúan las cuatro combinaciones de estrategias posibles entre dos jugadores: cooperación mutua $\{C, C\}$, cooperación unilateral de cada jugador $\{C, D\}$ y $\{D, C\}$, y deserción mutua $\{D, D\}$.
+
+Estas combinaciones se estudian bajo dos regímenes: `NoRep_Unverified`, sin auditoría ni reputación, y `Repeated_WithRep`, que incorpora verificación preventiva y exclusión progresiva de los agentes que incumplen sus compromisos.
+
+La siguiente tabla recoge los pasos medios de cada jugador ($U_1$) y ($U_2$), el bienestar social ($W = U_1 + U_2$) y la calidad musical global ($Q$):
+
+| Régimen | Perfil | Pago $J_1$ ($U_1$) | Pago $J_2$ ($U_2$) | Bienestar ($W$) | Calidad ($Q$) |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| `NoRep_Unverified` | $(C, C)$ | $+0{,}562 \pm 0{,}000$ | $+1{,}212 \pm 0{,}000$ | $+1{,}774 \pm 0{,}000$ | $0{,}762 \pm 0{,}000$ |
+| `NoRep_Unverified` | $(C, D)$ | $-0{,}019 \pm 0{,}021$ | $+0{,}831 \pm 0{,}021$ | $+0{,}812 \pm 0{,}041$ | $0{,}181 \pm 0{,}021$ |
+| `NoRep_Unverified` | $(D, C)$ | $+0{,}842 \pm 0{,}025$ | $-0{,}008 \pm 0{,}025$ | $+0{,}833 \pm 0{,}050$ | $0{,}192 \pm 0{,}025$ |
+| `NoRep_Unverified` | **$(D, D)$ *(Nash)*** | $+0{,}509 \pm 0{,}334$ | $+0{,}509 \pm 0{,}318$ | $+1{,}019 \pm 0{,}045$ | $0{,}184 \pm 0{,}022$ |
+| `Repeated_WithRep` | **$(C, C)$ *(Nash + Pareto)*** | **$+0{,}878 \pm 0{,}003$** | **$+0{,}878 \pm 0{,}003$** | **$+1{,}756 \pm 0{,}006$** | **$0{,}753 \pm 0{,}003$** |
+| `Repeated_WithRep` | $(C, D)$ | $+1{,}177 \pm 0{,}005$ | $+0{,}250 \pm 0{,}001$ | $+1{,}427 \pm 0{,}005$ | $0{,}727 \pm 0{,}005$ |
+| `Repeated_WithRep` | $(D, C)$ | $+0{,}255 \pm 0{,}003$ | $+1{,}214 \pm 0{,}005$ | $+1{,}469 \pm 0{,}007$ | $0{,}764 \pm 0{,}005$ |
+| `Repeated_WithRep` | $(D, D)$ | $+0{,}509 \pm 0{,}334$ | $+0{,}509 \pm 0{,}318$ | $+1{,}019 \pm 0{,}045$ | $0{,}184 \pm 0{,}022$ |
+
+Desplazamiento de los pagos estratégicos y de la calidad musical entre regímenes:
+
+![Desplazamiento de los pagos estratégicos y de la calidad musical entre regímenes (Experimento 4)](figures/exp4_nash_vs_pareto.png)
+
+Los resultados muestran que la introducción de mecanismos de verificación y reputación modifica sustancialmente los incentivos de los participantes, confirmando cómo el diseño institucional transforma el equilibrio del juego:
+
+- **Régimen sin verificación ni reputación (`NoRep_Unverified`).** En este caso, la deserción resulta más ventajosa para ambos jugadores con independencia de la estrategia elegida por el contrario. Para $J_1$, $D$ es una estrategia estrictamente dominante tanto frente a $C$ ($0{,}842 > 0{,}562$) como frente a $D$ ($0{,}509 > -0{,}019$). En el caso de $J_2$, dado que sin arco dramático ganaría todas las frases en $(C, C)$, frente a $C$ preferiría cooperar ($1{,}212 > 0{,}831$); sin embargo, anticipando que $J_1$ jugará racionalmente $D$, la mejor respuesta de $J_2$ es también $D$ ($0{,}509 > -0{,}008$). Por **eliminación iterada de estrategias estrictamente dominadas**, el único Equilibrio de Nash es $(D, D)$, un resultado **Pareto-ineficiente** frente a $(C, C)$ (que mejora estrictamente a ambos jugadores, eleva el bienestar en $+74{,}1\,\%$ y la calidad musical en $+313{,}1\,\%$).
+- **Régimen repetido con verificación y reputación (`Repeated_WithRep`).** La auditoría y exclusión invierten los incentivos y convierten a $C$ en estrategia estrictamente dominante para ambos jugadores ($0{,}878 > 0{,}255$ y $1{,}177 > 0{,}509$ para $J_1$; $0{,}878 > 0{,}250$ y $1{,}214 > 0{,}509$ para $J_2$). El único Equilibrio de Nash se desplaza a $(C, C)$. Comprobando las cuatro combinaciones de la matriz, $(C, C)$ es **óptimo de Pareto en la configuración ejecutada** —ningún otro perfil mejora a un jugador sin empeorar al otro: $(C, D)$ perjudica a $J_2$, $(D, C)$ perjudica a $J_1$ y $(D, D)$ empeora a ambos— y maximiza el bienestar social ($+72{,}4\,\%$ en $W$ y $+308{,}2\,\%$ en calidad frente a $(D, D)$).
+- **Equidad y resistencia a desviaciones unilaterales.** En `Repeated_WithRep`, el arco dramático equilibra los pagos en $(C, C)$ ($U_1 = U_2 = +0{,}878$), frente a la fuerte asimetría sin arco ($0{,}562$ frente a $1{,}212$). Además, ante deserciones unilaterales ($(C, D)$ o $(D, C)$), la exclusión del infractor mantiene la calidad global por encima de $0{,}727$. Por último, la elevada desviación individual en $(D, D)$ ($\sigma \approx 0{,}33$) frente a la estabilidad de $W$ ($\sigma = 0{,}045$) se debe a la alternancia del orden de inscripción entre semillas pares e impares para desempatar simétricamente cuando ambos declaran `0.97`.
+
+En definitiva, el experimento muestra que la estructura de incentivos condiciona directamente el comportamiento de los agentes. Sin verificación ni reputación, la deserción constituye la estrategia dominante y conduce a un equilibrio de baja calidad. Al incorporar auditoría, reputación y exclusión progresiva, la cooperación pasa a ser la alternativa más beneficiosa para ambos participantes, alineando el equilibrio individual con un resultado de mayor calidad musical y bienestar colectivo.
 
 # 7. Conclusiones
 TO-DO
