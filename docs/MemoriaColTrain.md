@@ -32,8 +32,6 @@ Se abordará el problema de forma progresiva, dividiendo el desarrollo en cuatro
 ## 1.3. Estructura de la memoria
 La memoria sigue una organización similar a la utilizada durante el desarrollo del proyecto, comenzando por el entorno musical y avanzando progresivamente hacia los mecanismos de decisión, coordinación y evaluación.
 
-No se entrará demasiado en detalle en la explicación teórica de los conceptos vistos en la asignatura, con el fin de no alargar demasiado la memoria y enfocarla plenamente en las implementaciones y en los aspectos a conocer para valorar los resultados de los experimentos que se van a realizar.
-
 La **Sección 2** introduce los fundamentos musicales del blues de 12 compases y describe la arquitectura general de ColTrain, incluyendo la organización de sus componentes y la especificación PEAS del entorno.
 
 La **Sección 3** presenta los diferentes agentes implementados y explica cómo toman decisiones de forma individual. Se desarrollan la arquitectura híbrida, los modelos de decisión, los perfiles de recompensa y los mecanismos de planificación y aprendizaje mediante MDP, *Value Iteration* y *Q-Learning*.
@@ -122,8 +120,142 @@ Las características de `BluesEnvironment` condicionan directamente las arquitec
 - **Dinamismo y discretización:** el entorno es **estático** (el compás no avanza mientras los agentes deliberan) y **discreto** tanto en tiempo (16 pasos por frase) como en acciones (alturas MIDI en `[60, 84]`, `HOLD` y silencio).
 - **Naturaleza multiagente:** es un entorno **mixto**, cooperativo respecto a la calidad global del solo y competitivo en la adjudicación de cada frase, incorporando además un plano adversarial cuando participan agentes deshonestos.
 
-# 3. Agentes
-TO-DO
+# 3. Taxonomía de agentes y toma de decisiones individual
+## 3.1. Mapa completo de agentes en ColTrain
+Aunque los experimentos se centran en comparar determinadas configuraciones de solistas, ColTrain cuenta con un conjunto más amplio de agentes, cada uno con una responsabilidad específica dentro del sistema. Esta variedad permite representar distintos enfoques de toma de decisiones y estudiar cómo interactúan entre sí.
+
+Las clases implementadas en `src/agents/` incluyen desde agentes sencillos basados en reglas o decisiones aleatorias hasta agentes híbridos, deliberativos y adversariales. También se incluyen componentes especializados en la evaluación musical y la coordinación del conjunto.
+
+La siguiente tabla resume los agentes implementados, su función dentro del proyecto y los mecanismos que utilizan para tomar decisiones.
+
+| Clase (archivo) | Tipo de agente | Función en ColTrain | Mecanismo de decisión | Participación |
+| - | - | - | - | - |
+| `RandomAgent` (`baselines.py`) | Aleatorio (sin modelo) | Referencia de rendimiento básico. | Selección aleatoria de alturas, duraciones y silencios dentro del rango MIDI permitido | Exp. 1 y CLI (`random`) |
+| `ReactiveFormalAgent` (`baselines.py`) | Reactivo simple | Referencia basada en reglas musicales locales | Reglas `IF-THEN` que seleccionan notas del acorde y movimientos por grados conjuntos, sin considerar un horizonte futuro | Exp. 1 y CLI (`reactive`) |
+| `HybridSoloist` — Formal (`soloist.py`) | Híbrido de tres capas (basado en utilidad y MDP) | Solista orientado a la estabilidad armónica | Planificación mediante `PhraseMDP` y *Value Iteration*, utilizando `FormalProfile` y la protección de `ReactiveLayer` | Exp. 1–4 y CLI (`formal_vi`, `cnp`, `bdi`) |
+| `HybridSoloist` — Expresivo (`soloist.py`) | Híbrido de tres capas (basado en utilidad y MDP) | Solista orientado a la expresividad | Planificación mediante `PhraseMDP` y *Value Iteration*, utilizando `ExpressiveProfile` y la protección de `ReactiveLayer` | Exp. 2–4 y CLI (`expressive_vi`, `cnp`, `bdi`) |
+| `HybridSoloist` — Q-Learning (`soloist.py`) | Híbrido de tres capas (aprendizaje libre de modelo) | Comparación entre planificación exacta y aprendizaje por refuerzo | `QLearningPlanner`, basado en *Q-Learning* tabular y una política $\varepsilon$-greedy, con 1500 episodios de entrenamiento por frase | Exp. 1 y CLI (`qlearning`) |
+| `DishonestSoloist` (`dishonest.py`) | Estratégico y adversarial | Evaluación de la robustez del sistema frente a propuestas engañosas | Estrategia *bait-and-switch*: anuncia una utilidad elevada (`claimed_utility = 0.97`), pero entrega frases triviales de bajo esfuerzo | Exp. 2, Exp. 4 y CLI (`--with-dishonest`) |
+| `CriticAgent` (`critic.py`) | Evaluador independiente | Comprobación de restricciones y evaluación musical. | Verificación de restricciones estructurales (`valid_rate`), cálculo de cuatro métricas en el intervalo $[0,1]$ y determinación del Frente de Pareto | Transversal a todo el sistema |
+| `DirectorBDI` (`director.py`) | Deliberativo BDI | Coordinación de la composición completa | Gestión de creencias, deseos e intenciones, junto con la adjudicación de propuestas mediante CNP | Exp. 2–4 y CLI (`bdi`) |
+
+No todos estos agentes participan directamente en la generación de melodías, pero cada uno cumple una función necesaria para evaluar el comportamiento del sistema. Por ejemplo, `RandomAgent` y `ReactiveFormalAgent` sirven como referencias para comprobar qué mejoras aporta la planificación frente a una estrategia aleatoria o basada únicamente en reglas locales. Por otro lado, `CriticAgent` permite separar la evaluación musical de las preferencias de cada solista. De esta forma, los agentes no dependen de su propia función de recompensa para determinar si una propuesta cumple las restricciones del sistema o qué calidad musical presenta. Finalmente, `DirectorBDI` y `DishonestSoloist` permiten estudiar aspectos que van más allá de la generación individual de notas, como la coordinación, la negociación y la confianza entre participantes.
+
+## 3.2. Arquitectura híbrida en tres capas (`HybridSoloist`)
+Los solistas principales de ColTrain utilizan una arquitectura híbrida que combina diferentes mecanismos de decisión. Su implementación se encuentra en `src/agents/soloist.py` y se organiza en tres capas: reactiva, deliberativa y social.
+
+La finalidad de esta separación es distinguir las responsabilidades de cada componente. Mientras que la capa deliberativa se encarga de generar las propuestas musicales, las otras dos permiten comprobar su validez y gestionar la participación del agente en los procesos de negociación.
+
+Las tres capas se organizan de la siguiente manera:
+
+1. **Capa reactiva (`ReactiveLayer`).** Es la capa con mayor prioridad y se encarga de comprobar que las propuestas cumplen las condiciones estructurales del entorno antes de ser emitidas. Actúa como un filtro de seguridad de coste lineal $O(n)$, donde $n$ representa el número de eventos de la frase. Entre sus comprobaciones se encuentran que la frase tenga exactamente 16 posiciones, que las alturas MIDI estén dentro del intervalo permitido (`[60, 84]`) y que exista un número mínimo de notas sonoras. De esta manera, se evita que una propuesta incumpla las condiciones básicas del entorno, incluso cuando procede de una estrategia que introduce exploración aleatoria. En las configuraciones evaluadas, esta capa permite mantener una tasa de validez estructural del $100\,\%$ para los solistas híbridos.
+2. **Capa deliberativa (`DeliberativeLayer`).** Contiene el mecanismo encargado de construir las frases musicales. Su implementación permite utilizar diferentes estrategias de decisión sin modificar el resto de la arquitectura. En concreto, admite planificación basada en un modelo conocido del entorno mediante `PhraseMDP` y *Value Iteration*, así como aprendizaje por refuerzo libre de modelo mediante `QLearningPlanner`. También permite generar varias frases candidatas mediante exploración $\varepsilon$-greedy, lo que resulta especialmente útil cuando el agente participa en un proceso de negociación.
+3. **Capa social (`SocialLayer`).** Gestiona la participación del solista en los procesos de comunicación y negociación con otros agentes. Entre sus responsabilidades se encuentra comprobar si el agente puede participar en una convocatoria según el modo musical solicitado (`major_blues` o `minor_blues`). Si no dispone de soporte para ese modo, puede responder con un mensaje `REFUSE`. Cuando participa, esta capa prepara las propuestas musicales y las envía mediante mensajes `PROPOSE`, incluyendo tanto las frases candidatas como su utilidad estimada (`claimed_utility`).
+
+La relación entre estas tres capas se muestra en la figura que se muestra a continuación:
+
+![Arquitectura híbrida en tres capas de HybridSoloist](figures/hybrid_soloist.png)
+
+Esta organización permite que los mecanismos de decisión evolucionen de forma independiente. Por ejemplo, es posible sustituir el planificador basado en *Value Iteration* por uno basado en *Q-Learning* sin necesidad de modificar el filtro estructural o la lógica de comunicación del solista.
+
+## 3.3. Planificación exacta mediante MDP (`PhraseMDP`)
+Uno de los mecanismos principales utilizados por los solistas es la planificación mediante Procesos de Decisión de Márkov (MDP). Su implementación se encuentra en `src/planning/mdp.py`, donde cada frase de dos compases se modela como un problema de decisión secuencial de horizonte finito.
+
+El modelo se define mediante la tupla:
+
+$$\langle S, A, P, R, \gamma \rangle$$
+
+donde $S$ representa el conjunto de estados, $A$ el conjunto de acciones, $P$ la función de transición, $R$ la función de recompensa y $\gamma$ el factor de descuento.
+
+Los elementos del modelo son los siguientes:
+
+- **Estados ($S$).** Cada estado se representa mediante la tupla:
+
+  $$s = (\text{step},\ \text{last\_pitch},\ \text{is\_sounding})$$
+
+  El campo `step` indica la posición actual dentro de la frase y toma valores entre 0 y 15. `last_pitch` almacena la última altura MIDI utilizada, o `None` si todavía no se ha emitido ninguna nota. Por último, `is_sounding` indica si existe una nota activa que pueda prolongarse. Esta representación mantiene la información necesaria para evaluar aspectos como los saltos interválicos, la continuidad melódica y la posibilidad de mantener una nota entre distintas posiciones temporales.
+- **Acciones ($A$).** En cada posición el agente puede elegir entre emitir una nueva altura MIDI dentro del intervalo `[60, 84]`, mantener la nota anterior mediante la acción `HOLD` o introducir un silencio mediante `None`. La acción `HOLD` únicamente está disponible cuando `is_sounding` es `True`, ya que no tendría sentido prolongar una nota si no existe ninguna nota activa.
+- **Transiciones ($P$).** Las transiciones del modelo son deterministas. Cada acción hace avanzar el entorno a la siguiente posición temporal y actualiza los campos `last_pitch` e `is_sounding` según corresponda.
+- **Recompensa ($R$) y factor de descuento ($\gamma$).** La recompensa inmediata depende del perfil estilístico utilizado por el agente, ya sea `FormalProfile` o `ExpressiveProfile`. El factor de descuento determina la importancia relativa de las recompensas futuras frente a las inmediatas. Su valor influye, por tanto, en la forma en que el planificador considera las consecuencias de cada decisión a lo largo de la frase.
+
+Una vez definido el modelo, se calcula la función de valor óptima mediante el algoritmo *Value Iteration*. Este procedimiento aplica repetidamente la ecuación de optimalidad de Bellman hasta alcanzar el criterio de convergencia establecido:
+
+$$V_{k+1}(s) = \max_{a \in A(s)} \left[ R(s,a) + \gamma V_k(s') \right]$$
+
+En esta expresión, $s'$ es el estado al que se llega después de ejecutar la acción $a$ desde el estado $s$. El algoritmo compara las recompensas esperadas de las distintas acciones y actualiza el valor de cada estado en función de la mejor alternativa disponible.
+
+Como el problema tiene un horizonte finito de 16 posiciones (corcheas que componen una frase), el estado también contiene la posición temporal. De esta forma, las decisiones pueden tener en cuenta cuánto queda de frase y adaptar la elección de notas al contexto musical.
+
+Una vez calculada la función de valor, se obtiene la política óptima $\pi^*$, que determina qué acción debe ejecutarse en cada estado. Al tratarse de un modelo determinista, la aplicación de esta política permite generar de forma reproducible una frase para un estado inicial y un perfil de recompensa determinados.
+
+Sin embargo, durante los procesos de negociación puede resultar conveniente presentar varias alternativas al coordinador, en lugar de ofrecer siempre la misma frase óptima. Para ello, el método `generate_candidates` utiliza una política $\varepsilon$-greedy basada en los valores de acción:
+
+$$Q^*(s,a) = R(s,a) + \gamma V^*(s')$$
+
+La primera candidata se genera utilizando la política óptima, sin introducir exploración ($\varepsilon = 0$). Las siguientes pueden incorporar variaciones controladas mediante exploración, permitiendo al solista presentar propuestas diferentes sin abandonar por completo los criterios de su perfil musical.
+
+## 3.4. Perfiles de recompensa musicales (`profiles.py`)
+Aunque los solistas pueden utilizar el mismo algoritmo de planificación, su comportamiento depende principalmente de la función de recompensa que emplean. Esta separación permite modificar los criterios musicales de cada agente sin tener que cambiar el funcionamiento del planificador.
+
+La implementación de estos criterios se encuentra en `src/agents/profiles.py`, donde se definen dos perfiles principales: `FormalProfile` y `ExpressiveProfile`.
+
+Ambos comparten algunos elementos, como los contornos melódicos diferenciados por frase y las plantillas rítmicas adaptadas a las distintas secciones del blues. Estos elementos ayudan a evitar que el agente repita continuamente el mismo patrón durante los 12 compases. Sin embargo, los dos perfiles asignan recompensas diferentes a las características musicales de cada propuesta.
+
+### `FormalProfile`
+Este perfil prioriza la estabilidad armónica y la continuidad melódica. Para ello:
+
+- Otorga recompensas elevadas a las notas pertenecientes al acorde y a las *guide tones*, especialmente la tercera y la séptima.
+- Favorece los movimientos por grados conjuntos, principalmente intervalos de entre uno y tres semitonos.
+- Refuerza el uso de notas en los tiempos fuertes del compás.
+- Premia los cierres cadenciales que proporcionan una resolución estable al final de cada frase.
+- Penaliza el exceso de cromatismos sin resolver, los saltos interválicos bruscos y una fragmentación rítmica excesiva.
+
+El resultado buscado es una melodía relativamente estable, en la que las notas mantienen una relación clara con los acordes del acompañamiento.
+
+### `ExpressiveProfile`
+Este perfil está orientado a reproducir algunos de los recursos melódicos y rítmicos característicos del blues. Sus principales criterios son:
+
+- Premia el uso de *blue notes*, especialmente la tercera menor ($\flat 3$), la quinta disminuida ($\flat 5$) y la séptima menor ($\flat 7$).
+- Favorece la resolución de la quinta disminuida, evitando que las notas de tensión queden sin continuidad musical.
+- Incentiva la entrada mediante la tercera menor sobre determinados acordes dominantes.
+- Da mayor importancia a las síncopas y a los acentos en contratiempo.
+- Valora el uso de silencios como recurso para separar y dar respiración a las frases.
+- Identifica notas que pueden utilizarse con articulaciones `bend` y `vibrato`, además de aplicar patrones de dinámica más contrastados mediante *velocity*.
+
+La diferencia entre ambos perfiles hace que, ante una misma progresión armónica, los solistas puedan generar propuestas con características distintas. Mientras que el Formal busca una mayor estabilidad y consonancia, el Expresivo introduce más recursos de tensión, variación rítmica y articulación.
+
+Esta diferencia también afecta a las métricas utilizadas por `CriticAgent`. Las decisiones que favorecen la estabilidad armónica no siempre coinciden con las que aumentan la expresividad, por lo que aparece un compromiso entre ambos objetivos. Precisamente este tipo de situaciones permite estudiar la existencia de soluciones no dominadas y construir el Frente de Pareto que se analizará en las Secciones 5 y 6.
+
+## 3.5. Aprendizaje por refuerzo libre de modelo (`QLearningPlanner`)
+Además de la planificación basada en un modelo conocido del entorno, ColTrain incorpora una alternativa basada en el aprendizaje por refuerzo. Su objetivo es comparar el comportamiento de un agente que calcula una política mediante *Value Iteration* con otro que aprende a tomar decisiones a partir de la experiencia.
+
+Esta segunda estrategia se implementa en `src/planning/qlearning.py` mediante un planificador basado en *Q-Learning*.
+
+A diferencia de `PhraseMDP`, el algoritmo de *Q-Learning* no necesita conocer previamente la función de transición del entorno ni disponer de una descripción explícita de la función de recompensa. En su lugar, aprende una tabla $Q(s,a)$ a partir de las interacciones con el entorno, utilizando las recompensas observadas después de ejecutar cada acción.
+
+La actualización de la tabla sigue la regla habitual de *Q-Learning*:
+
+$$Q(s,a) \leftarrow Q(s,a) + \alpha \left[ r + \gamma \max_{a'} Q(s',a') - Q(s,a) \right]$$
+
+En esta expresión:
+
+- $\alpha$ es la tasa de aprendizaje, que determina cuánto influye la nueva experiencia en el valor almacenado.
+- $r$ es la recompensa obtenida tras ejecutar la acción.
+- $\gamma$ es el factor de descuento.
+- $s'$ representa el estado siguiente.
+- $\max_{a'} Q(s',a')$ corresponde al mayor valor estimado entre las acciones disponibles en el nuevo estado.
+
+Durante el entrenamiento, el agente ejecuta episodios completos sobre la frase y actualiza progresivamente los valores de su tabla. En el Experimento 1 se utilizan 1500 episodios de entrenamiento por frase.
+
+Para decidir qué acción ejecutar en cada momento se emplea una política $\varepsilon$-greedy con decaimiento progresivo. Al principio del entrenamiento, el agente explora con mayor frecuencia para conocer las consecuencias de distintas acciones. Conforme avanza el proceso, reduce gradualmente esa exploración y aprovecha en mayor medida los valores aprendidos.
+
+El sistema también registra la recompensa acumulada en cada episodio, lo que permite representar la evolución del aprendizaje y analizar si el agente llega a estabilizar su comportamiento.
+
+Una vez finalizado el entrenamiento, se obtiene la política a partir de la tabla $Q$ aprendida. La frase generada pasa después por la `ReactiveLayer`, igual que ocurre con los solistas que utilizan planificación mediante *Value Iteration*, antes de ser evaluada por el sistema.
+
+La comparación entre ambos algoritmos permite estudiar dos formas diferentes de resolver el mismo problema. Por una parte, *Value Iteration* utiliza un modelo conocido de las transiciones y de las recompensas para calcular directamente una política óptima. Por otra, *Q-Learning* aprende a partir de la experiencia sin necesitar ese modelo previo.
+
+En un entorno pequeño y completamente definido como el de ColTrain, la planificación exacta ofrece una referencia clara del comportamiento óptimo según la función de recompensa utilizada. *Q-Learning*, en cambio, permite estudiar hasta qué punto es posible aproximarse a ese comportamiento mediante aprendizaje por interacción, así como el coste computacional y la variabilidad asociados al entrenamiento.
 
 # 4. Interacción entre agentes. *Contract Net*
 TO-DO
