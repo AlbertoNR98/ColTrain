@@ -9,6 +9,16 @@ from src.music.environment import BluesEnvironment
 from src.music.models import Phrase
 
 
+def _step_to_tick(step: int, ticks_per_beat: int, swing: float = 0.60) -> int:
+    """
+    Convierte una corchea a ticks MIDI aplicando swing ligero de blues."""
+    beat_idx = step // 2
+    base_tick = beat_idx * ticks_per_beat
+    if step % 2 == 0:
+        return base_tick
+    return base_tick + int(round(ticks_per_beat * swing))
+
+
 def _build_track_from_absolute_events(
     track_name: str,
     program: int,
@@ -154,19 +164,48 @@ def export_solo_to_midi(
             start_tick = (phrase_offset + ev.start_step) * ticks_per_step
             end_tick = (phrase_offset + ev.end_step) * ticks_per_step - 10
             end_tick = max(start_tick + 20, end_tick)
+            dur_ticks = end_tick - start_tick
 
-            # Si la articulación es "bend", añade un ligero bend ascendente al inicio de la nota y recupera la afinación a la mitad de la duración
+            # Asegura afinación limpia justo antes del ataque
+            solo_events.append(
+                (start_tick, 0, mido.Message("pitchwheel", pitch=0, channel=0))
+            )
+
+            # Bend blues audible: entra 1 semitono abajo (-4096) y sube en rampa suave
             if ev.articulation == "bend":
-                solo_events.append(
-                    (start_tick, 1, mido.Message("pitchwheel", pitch=-1600, channel=0))
+                bend_len = min(180, int(dur_ticks * 0.55))
+                steps_bend = (
+                    (0, -4096),
+                    (bend_len // 4, -3000),
+                    (bend_len // 2, -1600),
+                    ((3 * bend_len) // 4, -500),
+                    (bend_len, 0),
                 )
-
-                solo_events.append(
-                    (
-                        start_tick + min(80, (end_tick - start_tick) // 2),
-                        2,
-                        mido.Message("pitchwheel", pitch=0, channel=0),
+                for dt, pw in steps_bend:
+                    solo_events.append(
+                        (
+                            start_tick + dt,
+                            2,
+                            mido.Message("pitchwheel", pitch=pw, channel=0),
+                        )
                     )
+
+            # Vibrato real mediante oscilación suave de pitchwheel en notas sostenidas
+            elif ev.articulation == "vibrato" and dur_ticks >= 220:
+                vib_tick = start_tick + 110
+                sign = 1
+                while vib_tick < end_tick - 40:
+                    solo_events.append(
+                        (
+                            vib_tick,
+                            2,
+                            mido.Message("pitchwheel", pitch=360 * sign, channel=0),
+                        )
+                    )
+                    sign *= -1
+                    vib_tick += 65
+                solo_events.append(
+                    (end_tick, 0, mido.Message("pitchwheel", pitch=0, channel=0))
                 )
 
             # Añade los eventos de note_on y note_off para la nota del solo con la prioridad adecuada

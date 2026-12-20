@@ -365,6 +365,9 @@ def run_experiment_3(
 
     for name in config_names:
         runs: list[dict[str, float]] = []
+        best_score = -1.0
+        best_phrases = None
+        best_seed = 0
 
         for seed in range(seeds):
             t0 = time.perf_counter()
@@ -475,16 +478,12 @@ def run_experiment_3(
             metrics["time_ms"] = elapsed_ms
             runs.append(metrics)
 
-            if seed == 0:
-                if export_midi:
-                    export_solo_to_midi(
-                        env=env,
-                        phrases=phrases,
-                        output_path=(
-                            output_dir / "exp3_midis" / f"exp3_{_slugify(name)}_s0.mid"
-                        ),
-                    )
+            if arc_score > best_score:
+                best_score = arc_score
+                best_phrases = phrases
+                best_seed = seed
 
+            if seed == 0:
                 if name == "DirectorBDI_Pareto" and director is not None:
                     sample_pareto_history = director.beliefs.pareto_history
                     sample_bdi_per_phrase = per_phrase
@@ -493,6 +492,16 @@ def run_experiment_3(
 
                 elif name == "Fixed_Weighted_CNP":
                     sample_fixed_per_phrase = per_phrase
+
+        # Exporta a MIDI los mejores resultados
+        if export_midi and best_phrases is not None:
+            export_solo_to_midi(
+                env=env,
+                phrases=best_phrases,
+                output_path=output_dir
+                / "exp3_midis"
+                / f"exp3_{_slugify(name)}_best_s{best_seed}.mid",
+            )
 
         # Agrupa los resultados de todas las semillas de esta configuración
         stats = aggregate_runs(runs)

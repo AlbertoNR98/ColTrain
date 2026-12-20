@@ -1,6 +1,6 @@
 # ColTrain
 
-Sistema Multiagente (MAS) para la generación colaborativa de solos de blues de 12 compases, desarrollado como proyecto de la asignatura **Sistemas Virtuales y Razonamiento con Agentes Inteligentes (SVRAI)**, correspondiente al **Máster Universitario en Lógica, Computación e Inteligencia Artificial** de la Universidad de Sevilla.
+Sistema Multiagente (MAS) para la generación colaborativa de solos de blues de 12 compases, desarrollado como proyecto de la asignatura **Síntesis, Verificación y Razonamiento de Agentes Inteligentes (SVRAI)**, correspondiente al **Máster Universitario en Lógica, Computación e Inteligencia Artificial** de la Universidad de Sevilla.
 
 El sistema combina conceptos de teoría musical con un enfoque multiagente, en el que distintos agentes colaboran para generar, proponer y evaluar frases melódicas, dando lugar a solos musicalmente coherentes y expresivos.
 
