@@ -284,6 +284,9 @@ def run_experiment_4(
         for s1, s2 in strategy_pairs:
             label = f"({s1}, {s2})"
             runs: list[dict[str, float]] = []
+            best_score = -1.0
+            best_phrases = None
+            best_seed = 0
 
             for seed in range(seeds):
                 bus = MessageBus()
@@ -304,19 +307,29 @@ def run_experiment_4(
                     env=env, participants=participants, num_candidates=2
                 )
 
-                # Guarda ejemplos MIDI de los perfiles de cooperación y defección
-                if export_midi and seed == 0 and label in ("(C, C)", "(D, D)"):
-                    tag = f"{regime_name.lower()}_{s1.lower()}{s2.lower()}"
-                    export_solo_to_midi(
-                        env=env,
-                        phrases=phrases,
-                        output_path=output_dir / "exp4_midis" / f"exp4_{tag}_s0.mid",
-                    )
-
                 payoffs = _compute_game_payoffs(
                     env, director, bus, phrases, critic, s1, s2
                 )
+                if payoffs["solo_quality"] > best_score:
+                    best_score = payoffs["solo_quality"]
+                    best_phrases = phrases
+                    best_seed = seed
                 runs.append(payoffs)
+
+            # Guarda ejemplos MIDI de los perfiles de cooperación y defección
+            if (
+                export_midi
+                and best_phrases is not None
+                and label in ("(C, C)", "(D, D)")
+            ):
+                tag = f"{regime_name.lower()}_{s1.lower()}{s2.lower()}"
+                export_solo_to_midi(
+                    env=env,
+                    phrases=best_phrases,
+                    output_path=output_dir
+                    / "exp4_midis"
+                    / f"exp4_{tag}_best_s{best_seed}.mid",
+                )
 
             # Resume los resultados de todas las semillas
             stats = aggregate_runs(runs)

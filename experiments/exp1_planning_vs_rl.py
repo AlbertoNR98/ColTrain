@@ -237,7 +237,8 @@ def run_experiment_1(
     output_dir: Path = Path("output"),
     export_midi: bool = True,
 ) -> dict[str, dict[str, tuple[float, float]]]:
-    """Ejecuta el Experimento 1 completo y exporta CSV, gráficas PNG y MIDIs de muestra.
+    """
+    Ejecuta el Experimento 1 completo y exporta CSV, gráficas PNG y MIDIs de muestra.
 
     Args:
         seeds: Número de semillas aleatorias por configuración.
@@ -280,20 +281,15 @@ def run_experiment_1(
     # Evalúa cada configuración sobre el mismo conjunto de semillas
     for name, build_fn in builders.items():
         runs: list[dict[str, float]] = []
+        best_score = -1.0
+        best_phrases = None
+        best_seed = 0
+
         for seed in range(seeds):
             # Mide el tiempo necesario para generar el solo completo
             t0 = time.perf_counter()
             agent = build_fn(seed)
             phrases = _run_solo(env, agent)
-
-            # Exportación opcional a MIDI del seed 0
-            if export_midi and seed == 0:
-                midi_dir = output_dir / "exp1_midis"
-                export_solo_to_midi(
-                    env=env,
-                    phrases=phrases,
-                    output_path=midi_dir / f"exp1_{_slugify(name)}_s0.mid",
-                )
 
             elapsed_ms = (time.perf_counter() - t0) * 1000.0
 
@@ -301,6 +297,21 @@ def run_experiment_1(
             metrics = evaluate_solo(env, phrases, critic)
             metrics["time_ms"] = elapsed_ms
             runs.append(metrics)
+
+            if metrics["composite"] > best_score:
+                best_score = metrics["composite"]
+                best_phrases = phrases
+                best_seed = seed
+
+        # Exporta a MIDI el mejor resultado
+        if export_midi and best_phrases is not None:
+            export_solo_to_midi(
+                env=env,
+                phrases=best_phrases,
+                output_path=output_dir
+                / "exp1_midis"
+                / f"exp1_{_slugify(name)}_best_s{best_seed}.mid",
+            )
 
         # Agrega los resultados de todas las semillas mediante media y desviación típica
         stats = aggregate_runs(runs)

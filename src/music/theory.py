@@ -28,6 +28,8 @@ NAME_TO_PC.update({"C#": 1, "D#": 3, "F#": 6, "G#": 8, "A#": 10})
 CHORD_INTERVALS: dict[str, tuple[int, ...]] = {
     "dom7": (0, 4, 7, 10),  # 1, 3, 5, b7 (ej. C7 = C, E, G, Bb)
     "min7": (0, 3, 7, 10),  # 1, b3, 5, b7 (ej. Am7 = A, C, E, G)
+    "dom9": (0, 4, 7, 10, 14),  # 1, 3, 5, b7, 9 (ej. C9 = C, E, G, Bb, D)
+    "min9": (0, 3, 7, 10, 14),  # 1, b3, 5, b7, 9 (ej. Am9 = A, C, E, G, B)
 }
 
 # Intervalos de las escalas que pueden utilizar los agentes melódicos
@@ -38,7 +40,17 @@ SCALE_INTERVALS: dict[str, tuple[int, ...]] = {
     "blues_major": (0, 2, 3, 4, 7, 9),  # 1, 2, b3, 3, 5, 6
     "mixolydian": (0, 2, 4, 5, 7, 9, 10),  # 1, 2, 3, 4, 5, 6, b7
     "dorian": (0, 2, 3, 5, 7, 9, 10),  # 1, 2, b3, 4, 5, 6, b7
-    "dorian_blues": (0, 2, 3, 5, 6, 7, 9, 10),  # Dórica + b5 (sobre blues menor)
+    "bebop_dominant": (0, 2, 4, 5, 7, 9, 10, 11),  # Mixolidia + 7 mayor de paso
+    "dorian_blues": (
+        0,
+        2,
+        3,
+        5,
+        6,
+        7,
+        9,
+        10,
+    ),  # Blues menor + 2 y 6 mayor (sonido jazz-blues)
     "blues_hybrid": (
         0,
         2,
@@ -59,7 +71,7 @@ AGENT_PREFERRED_SCALES: dict[str, dict[str, str]] = {
         "minor_blues": "dorian",
     },
     "expressive": {
-        "major_blues": "blues_minor",
+        "major_blues": "dorian_blues",
         "minor_blues": "blues_minor",
     },
 }
@@ -108,6 +120,25 @@ PROGRESSIONS: dict[str, dict] = {
             "G7",
         ],
     },
+    "blues_C_jazz": {
+        "tonic": "C",
+        "mode": "major_blues",
+        "scale_type": "blues_hybrid",
+        "bars": [
+            "C7",
+            "F7",
+            "C7",
+            "C7",
+            "F7",
+            "F7",
+            "C7",
+            "A7",
+            "Dm7",
+            "G7",
+            "C7",
+            "G7",
+        ],
+    },
     "blues_A_minor": {
         "tonic": "A",
         "mode": "minor_blues",
@@ -152,14 +183,14 @@ def midi_to_name(pitch: int | None) -> str:
 
 def build_chord(name: str, base_octave: int = 3) -> Chord:
     """
-    Construye un acorde a partir de su nombre, como C7, F7 o Am7.
+    Construye un acorde a partir de su nombre, como C7, F9 o Am7.
 
     Identifica su tipo y fundamental, calcula las notas que lo forman
     y genera las correspondientes notas MIDI para el acompañamiento.
 
     Args:
         name: Nombre del acorde. Actualmente se admiten acordes
-            dominantes de séptima ('7') y menores de séptima ('m7').
+            dominantes ('7', '9') y menores ('m7', 'm9').
         base_octave: Octava en la que se sitúa la fundamental
             del acorde para construir el acompañamiento. Por defecto, 3.
 
@@ -171,10 +202,16 @@ def build_chord(name: str, base_octave: int = 3) -> Chord:
             o su fundamental no está registrada.
     """
     # Identifica el tipo de acorde a partir de su terminación
-    if name.endswith("m7"):  # Menor
+    if name.endswith("m9"):
+        root_name = name[:-2]
+        quality = "min9"
+    elif name.endswith("m7"):
         root_name = name[:-2]
         quality = "min7"
-    elif name.endswith("7"):  # Dominante
+    elif name.endswith("9"):
+        root_name = name[:-1]
+        quality = "dom9"
+    elif name.endswith("7"):
         root_name = name[:-1]
         quality = "dom7"
     else:
@@ -190,9 +227,26 @@ def build_chord(name: str, base_octave: int = 3) -> Chord:
     intervals = CHORD_INTERVALS[quality]
     pcs = frozenset((root_pc + iv) % 12 for iv in intervals)
 
-    # Convierte la fundamental a MIDI y añade los intervalos para obtener las notas concretas del acompañamiento
-    root_midi = (base_octave + 1) * 12 + root_pc
-    voicing = tuple(root_midi + iv for iv in intervals)
+    # Construye un voicing compacto en [C_base .. C_{base+1}] para enlazar acordes con suavidad
+    # En acordes de novena se omite la 5ª en el voicing para evitar clusters densos
+    voicing_intervals = (
+        tuple(iv for iv in intervals if iv != 7)
+        if quality in ("dom9", "min9")
+        else intervals
+    )
+    low_bound = (base_octave + 1) * 12  # C3 = 48
+    high_bound = low_bound + 12  # C4 = 60
+
+    voicing_notes: list[int] = []
+    for iv in voicing_intervals:
+        note = low_bound + root_pc + iv
+        while note > high_bound:
+            note -= 12
+        while note < low_bound:
+            note += 12
+        voicing_notes.append(note)
+
+    voicing = tuple(sorted(set(voicing_notes)))
 
     return Chord(
         name=name,
@@ -256,6 +310,23 @@ def get_agent_scale_pcs(agent_style: str, tonic: str, mode: str) -> frozenset[in
 
     # Obtiene las notas de esa escala en la tonalidad indicada
     return get_scale_pcs(tonic, scale_type)
+
+
+def get_chord_scale_pcs(chord: Chord) -> frozenset[int]:
+    """
+    Obtiene la escala asociada directamente a un acorde concreto (enfoque chord-scale).
+
+    Asigna mixolidia a los acordes dominantes ('dom7', 'dom9') y dórica a los
+    acordes menores ('min7', 'min9').
+
+    Args:
+        chord: Acorde para el que se calcula la escala correspondiente.
+
+    Returns:
+        Conjunto de clases de altura (0..11) de la escala del acorde.
+    """
+    scale_type = "dorian" if chord.quality in ("min7", "min9") else "mixolydian"
+    return frozenset((chord.root_pc + iv) % 12 for iv in SCALE_INTERVALS[scale_type])
 
 
 def get_blue_note_pcs(tonic: str) -> frozenset[int]:
@@ -322,6 +393,27 @@ def is_chord_tone(pitch: int | None, chord: Chord) -> bool:
     """
     # Compara la clase de altura de la nota con las del acorde
     return pitch is not None and (pitch % 12) in chord.pitch_classes
+
+
+def is_guide_tone(pitch: int | None, chord: Chord) -> bool:
+    """
+    Comprueba si una nota es una guide tone (3ª o 7ª) del acorde actual.
+
+    Las guide tones definen la cualidad mayor/menor y la función dominante
+    del acorde, siendo puntos clave de resolución en improvisación jazz-blues.
+
+    Args:
+        pitch: Número MIDI de la nota. Si vale None, representa un silencio.
+        chord: Acorde de referencia.
+
+    Returns:
+        True si la nota corresponde a la 3ª (mayor o menor) o a la 7ª menor del acorde.
+    """
+    if pitch is None:
+        return False
+    interval = (pitch - chord.root_pc) % 12
+    third_iv = 3 if chord.quality in ("min7", "min9") else 4
+    return interval in (third_iv, 10)
 
 
 def is_scale_tone(pitch: int | None, scale_pcs: frozenset[int]) -> bool:

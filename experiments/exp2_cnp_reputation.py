@@ -197,6 +197,9 @@ def run_experiment_2(
 
     for name, cfg in scenarios.items():
         runs: list[dict[str, float]] = []
+        best_score = -1.0
+        best_phrases = None
+        best_seed = 0
 
         for seed in range(seeds):
             t0 = time.perf_counter()
@@ -247,18 +250,13 @@ def run_experiment_2(
 
             elapsed_ms = (time.perf_counter() - t0) * 1000.0
 
-            # Se guarda una muestra MIDI por escenario para poder escuchar los resultados
-            if export_midi and seed == 0:
-                export_solo_to_midi(
-                    env=env,
-                    phrases=phrases,
-                    output_path=output_dir
-                    / "exp2_midis"
-                    / f"exp2_{_slugify(name)}_s0.mid",
-                )
-
             # Se calculan las métricas musicales y los indicadores de comportamiento
             metrics = evaluate_solo(env, phrases, critic)
+
+            if metrics["composite"] > best_score:
+                best_score = metrics["composite"]
+                best_phrases = phrases
+                best_seed = seed
 
             dishonest_wins = director.beliefs.win_counts.get("dishonest_soloist", 0)
             metrics["dishonest_win_rate"] = dishonest_wins / env.num_phrases
@@ -271,6 +269,16 @@ def run_experiment_2(
             metrics["time_ms"] = elapsed_ms
 
             runs.append(metrics)
+
+        # Exporta a MIDI los mejores resultados
+        if export_midi and best_phrases is not None:
+            export_solo_to_midi(
+                env=env,
+                phrases=best_phrases,
+                output_path=output_dir
+                / "exp2_midis"
+                / f"exp2_{_slugify(name)}_best_s{best_seed}.mid",
+            )
 
         # Se calculan las medias y desviaciones típicas de todas las ejecuciones
         stats = aggregate_runs(runs)
