@@ -9,16 +9,6 @@ from src.music.environment import BluesEnvironment
 from src.music.models import Phrase
 
 
-def _step_to_tick(step: int, ticks_per_beat: int, swing: float = 0.60) -> int:
-    """
-    Convierte una corchea a ticks MIDI aplicando swing ligero de blues."""
-    beat_idx = step // 2
-    base_tick = beat_idx * ticks_per_beat
-    if step % 2 == 0:
-        return base_tick
-    return base_tick + int(round(ticks_per_beat * swing))
-
-
 def _build_track_from_absolute_events(
     track_name: str,
     program: int,
