@@ -14,7 +14,9 @@ Además, dado que es algo artístico y subjetivo, no existe una única medida qu
 Esta combinación de decisiones individuales y objetivos compartidos hace que la improvisación de blues sea un escenario interesante para diseñar y evaluar **Sistemas multiagente (MAS)**. En particular, el blues de 12 compases ofrece tres características muy útiles para el estudio de este tipo de sistemas:
 
 1. **Espacio de estados discreto y verificable:** La estructura de compases, acordes y corcheas permite representar la improvisación mediante un espacio de estados finito y manejable. Esto facilita implementar algoritmos clásicos de planificación, aprendizaje y coordinación (*Value Iteration*, *Q-Learning* tabular, *Contract Net*, BDI y matrices de pagos), además de permitir analizar y auditar las decisiones tomadas por cada agente.
+
 2. **Conflicto natural de objetivos:** La estabilidad armónica y la expresividad no siempre conducen a las mismas decisiones. Utilizar perfiles estilísticos diferentes, uno más conservador y otro más expresivo, permite estudiar cómo se equilibran estas preferencias mediante el Frente de Pareto. También ofrece la posibilidad de analizar qué ocurre cuando alguno de los participantes adopta un comportamiento egoísta o deshonesto.
+
 3. **Evaluación dual (cuantitativa y auditiva):** Cada ejecución proporciona métricas numéricas que permiten comparar distintas estrategias y repetir los experimentos con diferentes semillas. Además, el sistema genera archivos MIDI y representaciones visuales (*Piano Rolls*), que permiten escuchar y examinar las composiciones obtenidas. De esta forma, es posible contrastar los resultados cuantitativos con el resultado musical.
 
 A partir de estas características se plantea ColTrain, un sistema multiagente en el que distintos solistas generan propuestas musicales y colaboran para construir una interpretación conjunta. Cada agente mantiene sus propios criterios de decisión, pero participa en un proceso de coordinación que tiene en cuenta tanto la calidad de las propuestas como los objetivos globales de la composición.
@@ -25,8 +27,11 @@ El objetivo principal de **ColTrain** es diseñar, implementar y evaluar un sist
 Se abordará el problema de forma progresiva, dividiendo el desarrollo en cuatro bloques. Esta planificación nos dará un progreso incremental, añadiendo funcionalidades al sistema a medida que se van consiguiendo los siguientes hitos:
 
 1. **Modelado del entorno musical y evaluación.** En primer lugar, se implementa una representación simbólica del blues de 12 compases, que incluye: acordes, escalas, *blue notes*, progresiones armónicas, conducción de voces y articulación MIDI. Sobre este modelo del espacio de estados se desarrolla un evaluador independiente (`CriticAgent`), encargado de comprobar las restricciones musicales y calcular cuatro métricas: armonía, coherencia melódica, variedad y expresividad.
+
 2. **Toma de decisiones individual.** A continuación, se desarrollan agentes solistas con una arquitectura híbrida por capas, capaces de planificar frases musicales completas mediante Procesos de Decisión de Márkov y *Value Iteration*. Su rendimiento se compara con el de agentes de referencia, como *Random* y *Reactive*, y con una estrategia de aprendizaje por refuerzo libre de modelo basada en *Q-Learning*.
+
 3. **Coordinación, negociación y confianza entre agentes.** Una vez implementados los solistas, se incorpora un coordinador deliberativo (`DirectorBDI`) que organiza la selección de propuestas para cada frase mediante el protocolo *Contract Net* (CNP). La comunicación se realiza utilizando mensajes FIPA-ACL, mientras que los mecanismos de verificación y reputación se encargan de detectar y gestionar posibles comportamientos deshonestos.
+
 4. **Optimización multiobjetivo y evaluación experimental.** Por último, se incorpora un mecanismo de selección basado en el Frente de Pareto, guiado por un arco dramático que permite organizar las intervenciones de los distintos perfiles a lo largo de la composición, regulando la alternancia de estilos. También se estudian los incentivos para cooperar mediante herramientas de Teoría de Juegos, comparando los equilibrios de Nash con las soluciones óptimas de Pareto. El sistema completo se evalúa mediante cuatro experimentos reproducibles, realizados sobre $N = 30$ semillas.
 
 ## 1.3. Estructura de la memoria
@@ -73,6 +78,7 @@ El módulo `theory.py` incluye cuatro progresiones predefinidas:
 El sistema contempla acordes de séptima y novena (`dom7`, `min7`, `dom9` y `min9`), junto con nueve escalas propias del blues y el jazz (pentatónicas mayor y menor, escalas de blues mayor y menor, mixolidia, dórica, dominante *bebop*, `dorian_blues` y una escala híbrida de blues). A partir de este vocabulario se han definido dos perfiles con criterios y preferencias de estilo diferenciados:
 
 - **Perfil Formal:** utiliza la escala mixolidia en el blues mayor y la dórica en el menor. Prioriza la estabilidad armónica, prestando especial atención a las notas del acorde y a las *guide tones* (tercera y séptima, que definen la cualidad y función armónica de cada compás).
+
 - **Perfil Expresivo:** utiliza `dorian_blues` en el blues mayor y `blues_minor` en el menor. En el caso de `dorian_blues`, la escala se construye a partir de los grados:
 
 $$1,\ 2,\ \flat 3,\ 4,\ \flat 5,\ 5,\ 6,\ \flat 7$$
@@ -85,14 +91,18 @@ Otra decisión relevante afecta a la disposición de los acordes del acompañami
 Aunque la generación de melodías y su evaluación por parte de `CriticAgent` operan en el plano discreto, `src/music/midi_export.py` genera archivos MIDI multipista (acompañamiento armónico y pista solista) aplicando tres recursos interpretativos:
 
 - **Articulaciones mediante `pitchwheel`:** las notas etiquetadas como `bend` (determinadas *blue notes* y terceras menores sobre acordes dominantes) entran un semitono por debajo (`-4096`) y ascienden gradualmente hasta la afinación objetivo; las notas sostenidas etiquetadas como `vibrato` añaden una ligera oscilación periódica de afinación.
+
 - **Control de la dinámica (*velocity*):** la intensidad evoluciona a lo largo de las seis frases (inicio contenido, crecimiento hacia el clímax en las frases 4 y 5 y descenso en el cierre), diferenciando además los acentos en tiempos fuertes (perfil Formal) frente a los contratiempos y *blue notes* (perfil Expresivo).
 
 ## 2.2. Arquitectura general del sistema
 ColTrain está implementado en Python puro con dependencias mínimas (`numpy`, `mido` y `matplotlib`), y sigue una arquitectura modular que separa la lógica interna en cuatro capas bajo `src/`, orquestadas desde una capa superior de ejecución y experimentación (`src/main.py` y `experiments/`):
 
 1. **Capa de entorno musical (`src/music/`):** concentra la teoría musical (`theory.py`), las estructuras de datos (`models.py`), el entorno discreto de 12 compases (`environment.py`), la exportación MIDI (`midi_export.py`) y la visualización mediante *Piano Rolls* (`visualizer.py`).
+
 2. **Capa de planificación y aprendizaje (`src/planning/`):** reúne los algoritmos de decisión secuencial —el modelo MDP por frase con *Value Iteration* (`mdp.py`) y el aprendiz *Q-Learning* (`qlearning.py`)—, desacoplados de la lógica multiagente.
+
 3. **Capa de comunicación (`src/protocol/`):** gestiona el intercambio de mensajes FIPA-ACL bajo la ontología `blues_12bar_v1` (`acl.py`), el bus de mensajería con registro automático de trazas JSON (`bus.py`) y el protocolo *Contract Net* (`cnp.py`).
+
 4. **Capa de agentes y coordinación (`src/agents/`):** integra los agentes base (`baselines.py`), los perfiles de recompensa (`profiles.py`), los solistas híbridos (`soloist.py`), el agente deshonesto (`dishonest.py`), el evaluador (`critic.py`) y el coordinador deliberativo (`director.py`).
 
 Por encima de estas cuatro capas, `src/main.py` ofrece la interfaz de línea de comandos para generar solos individuales, mientras que `experiments/` (`exp1..exp4.py` y `metrics.py`) automatiza la batería reproducible de experimentos, la agregación estadística y la generación de gráficas. La organización completa se muestra en siguiente figura:
@@ -115,9 +125,13 @@ El comportamiento de los agentes se especifica mediante el marco **PEAS** (*Perf
 Las características de `BluesEnvironment` condicionan directamente las arquitecturas y algoritmos empleados:
 
 - **Observabilidad:** es **parcial** para los solistas, que desconocen las políticas internas y las propuestas de sus competidores, por lo que necesitan mantener estado interno. En cambio, el `DirectorBDI` cuenta con observabilidad **total** sobre el proceso de coordinación (propuestas, auditorías realizadas por el agente crítico crítico e historial del solo).
+
 - **Determinismo:** las transiciones musicales son **deterministas**: dada una acción y un estado, la nota y el siguiente paso quedan fijados. Sin embargo, desde el punto de vista individual de un solista, el proceso de negociación resulta **aparentemente estocástico**, al desconocer qué propondrán los demás participantes y quién ganará cada frase.
+
 - **Secuencialidad:** cada nota elegida afecta a la continuidad melódica, los saltos interválicos y la resolución de tensiones posteriores, lo que justifica recurrir a planificación secuencial en lugar de limitarse a reglas locales.
+
 - **Dinamismo y discretización:** el entorno es **estático** (el compás no avanza mientras los agentes deliberan) y **discreto** tanto en tiempo (16 pasos por frase) como en acciones (alturas MIDI en `[60, 84]`, `HOLD` y silencio).
+
 - **Naturaleza multiagente:** es un entorno **mixto**, cooperativo respecto a la calidad global del solo y competitivo en la adjudicación de cada frase, incorporando además un plano adversarial cuando participan agentes deshonestos.
 
 # 3. Taxonomía de agentes y toma de decisiones individual
@@ -149,7 +163,9 @@ La finalidad de esta separación es distinguir las responsabilidades de cada com
 Las tres capas se organizan de la siguiente manera:
 
 1. **Capa reactiva (`ReactiveLayer`).** Es la capa con mayor prioridad y se encarga de comprobar que las propuestas cumplen las condiciones estructurales del entorno antes de ser emitidas. Actúa como un filtro de seguridad de coste lineal $O(n)$, donde $n$ representa el número de eventos de la frase. Entre sus comprobaciones se encuentran que la frase tenga exactamente 16 posiciones, que las alturas MIDI estén dentro del intervalo permitido (`[60, 84]`) y que exista un número mínimo de notas sonoras. De esta manera, se evita que una propuesta incumpla las condiciones básicas del entorno, incluso cuando procede de una estrategia que introduce exploración aleatoria. En las configuraciones evaluadas, esta capa permite mantener una tasa de validez estructural del $100\,\%$ para los solistas híbridos.
+
 2. **Capa deliberativa (`DeliberativeLayer`).** Contiene el mecanismo encargado de construir las frases musicales. Su implementación permite utilizar diferentes estrategias de decisión sin modificar el resto de la arquitectura. En concreto, admite planificación basada en un modelo conocido del entorno mediante `PhraseMDP` y *Value Iteration*, así como aprendizaje por refuerzo libre de modelo mediante `QLearningPlanner`. También permite generar varias frases candidatas mediante exploración $\varepsilon$-greedy, lo que resulta especialmente útil cuando el agente participa en un proceso de negociación.
+
 3. **Capa social (`SocialLayer`).** Gestiona la participación del solista en los procesos de comunicación y negociación con otros agentes. Entre sus responsabilidades se encuentra comprobar si el agente puede participar en una convocatoria según el modo musical solicitado (`major_blues` o `minor_blues`). Si no dispone de soporte para ese modo, puede responder con un mensaje `REFUSE`. Cuando participa, esta capa prepara las propuestas musicales y las envía mediante mensajes `PROPOSE`, incluyendo tanto las frases candidatas como su utilidad estimada (`claimed_utility`).
 
 La relación entre estas tres capas se muestra en la figura que se muestra a continuación:
@@ -174,8 +190,11 @@ Los elementos del modelo son los siguientes:
   $$s = (\text{step},\ \text{last\_pitch},\ \text{is\_sounding})$$
 
   El campo `step` indica la posición actual dentro de la frase y toma valores entre 0 y 15. `last_pitch` almacena la última altura MIDI utilizada, o `None` si todavía no se ha emitido ninguna nota. Por último, `is_sounding` indica si existe una nota activa que pueda prolongarse. Esta representación mantiene la información necesaria para evaluar aspectos como los saltos interválicos, la continuidad melódica y la posibilidad de mantener una nota entre distintas posiciones temporales.
+
 - **Acciones ($A$).** En cada posición el agente puede elegir entre emitir una nueva altura MIDI dentro del intervalo `[60, 84]`, mantener la nota anterior mediante la acción `HOLD` o introducir un silencio mediante `None`. La acción `HOLD` únicamente está disponible cuando `is_sounding` es `True`, ya que no tendría sentido prolongar una nota si no existe ninguna nota activa.
+
 - **Transiciones ($P$).** Las transiciones del modelo son deterministas. Cada acción hace avanzar el entorno a la siguiente posición temporal y actualiza los campos `last_pitch` e `is_sounding` según corresponda.
+
 - **Recompensa ($R$) y factor de descuento ($\gamma$).** La recompensa inmediata depende del perfil estilístico utilizado por el agente, ya sea `FormalProfile` o `ExpressiveProfile`. El factor de descuento determina la importancia relativa de las recompensas futuras frente a las inmediatas. Su valor influye, por tanto, en la forma en que el planificador considera las consecuencias de cada decisión a lo largo de la frase.
 
 Una vez definido el modelo, se calcula la función de valor óptima mediante el algoritmo *Value Iteration*. Este procedimiento aplica repetidamente la ecuación de optimalidad de Bellman hasta alcanzar el criterio de convergencia establecido:
@@ -264,7 +283,9 @@ Mientras que los solistas se encargan de generar cada frase siguiendo sus propio
 Esta arquitectura organiza el estado interno del coordinador en tres elementos:
 
 - **Creencias (`DirectorBeliefs`):** contienen la información que el director mantiene sobre el estado de la interpretación y los agentes participantes. Entre otros datos, almacenan la progresión armónica, la última altura MIDI interpretada (`prev_pitch`), el historial de frases aceptadas, el número de adjudicaciones de cada solista (`win_counts`), las soluciones del Frente de Pareto, los incidentes de fraude (`fraud_events`), el número de replanificaciones (`replan_count`) y la reputación de cada agente, inicializada en $1{,}00$ dentro del intervalo $[0,1]$.
+
 - **Deseos (`DirectorDesires`):** representan los objetivos que debe cumplir el solo. Incluyen el arco dramático, definido mediante seis vectores de pesos que se explicarán en la Sección 5.1, y varios parámetros relacionados con la calidad y la confianza. Entre ellos se encuentran la utilidad mínima aceptable (`min_quality_threshold = 0.45`), la reputación mínima necesaria para participar (`min_reputation_threshold = 0.40`), la diferencia máxima permitida entre la utilidad declarada y la obtenida en la evaluación (`fraud_gap_threshold = 0.25`), así como las variaciones de reputación por fraude (`reputation_penalty = 0.40`) y por una entrega honesta (`reputation_reward = 0.05`).
+
 - **Intenciones (`DirectorIntention`):** representan las decisiones concretas que el director se compromete a ejecutar. Cada intención está asociada a una frase (`phrase_id`) e incluye los pesos musicales que se utilizarán para evaluarla, los solistas que pueden participar después de aplicar el filtro de reputación y el número de intento. Este último permite distinguir entre la convocatoria inicial (`attempt = 1`) y las posibles replanificaciones (`attempt >= 2`).
 
 Para cada frase, el director consulta su estado interno mediante `deliberate()`, selecciona los agentes que pueden participar e inicia una negociación. Una vez recibidas las propuestas, evalúa las candidatas, decide a quién adjudicar la frase y actualiza sus creencias antes de continuar.
@@ -302,7 +323,9 @@ En una ejecución estándar con dos solistas honestos, cada frase genera siete m
 Se ha elegido este protocolo frente a otros mecanismos de subasta porque se adapta mejor a las características del problema:
 
 - **Evaluación de propuestas multidimensional:** en una subasta convencional, los participantes suelen competir mediante una única oferta numérica. En ColTrain, sin embargo, cada propuesta es una frase musical que debe evaluarse atendiendo a cuatro criterios: armonía, coherencia, variedad y expresividad. Además, la importancia relativa de cada criterio depende del momento de la interpretación.
+
 - **Posibilidad de rechazar una convocatoria:** mediante `REFUSE`, un solista puede indicar que no está preparado para trabajar con un determinado modo musical. También puede presentar varias frases candidatas, lo que ofrece más posibilidades que una subasta basada exclusivamente en una puja.
+
 - **Separación entre negociación y selección:** `ContractNetProtocol` permite definir una función externa `ProposalSelector` para decidir qué propuesta resulta más adecuada. Esto facilita comparar distintos criterios de adjudicación sin modificar el funcionamiento del protocolo. En los experimentos se aprovecha esta posibilidad para estudiar un selector que confía en la utilidad declarada, otro basado en una suma ponderada fija y el selector verificado de `DirectorBDI`, que utiliza el Frente de Pareto.
 
 Por tanto, el CNP proporciona el mecanismo de comunicación y negociación, mientras que el criterio musical utilizado para seleccionar al ganador queda definido de forma independiente.
@@ -321,7 +344,9 @@ Para evitarlo, se ha añadido una capa de verificación y reputación independie
 La protección se basa en tres mecanismos:
 
 1. **Auditoría preventiva durante la recepción de propuestas:** antes de enviar `ACCEPT_PROPOSAL`, el director evalúa las candidatas recibidas mediante `CriticAgent`. Este comprueba las restricciones estructurales y calcula su utilidad real. A continuación, se compara ese resultado con la utilidad declarada por cada agente. Si la diferencia supera `fraud_gap_threshold = 0.25`, se registra un posible fraude y se aplica la penalización correspondiente. De esta manera, el agente puede ser detectado antes de recibir la adjudicación. En el Experimento 2, este mecanismo permite neutralizar el fraude sin necesidad de iniciar nuevas rondas de negociación (`replan_count = 0.0`).
+
 2. **Verificación posterior a la entrega:** una vez recibido el mensaje `INFORM`, el director vuelve a evaluar la frase entregada. En esta ocasión comprueba tanto el cumplimiento de las restricciones como los umbrales de calidad y honestidad (`min_quality_threshold` y `fraud_gap_threshold`). Esta segunda comprobación permite detectar posibles diferencias entre la propuesta evaluada inicialmente y la frase que finalmente se entrega. Si se detecta un incumplimiento, el director puede iniciar una nueva convocatoria excluyendo al agente responsable.
+
 3. **Actualización de reputación y exclusión de agentes:** cada infracción reduce la reputación del agente en $0{,}40$, mientras que una entrega honesta permite recuperarla en incrementos de $0{,}05$, hasta alcanzar de nuevo el valor máximo de $1{,}00$. La reputación también influye en la puntuación utilizada para seleccionar las propuestas, mediante el factor:
 
    $$0{,}3 + 0{,}7 \cdot \text{reputación}$$
@@ -375,6 +400,7 @@ $$U_i = \frac{1}{6}\sum_{t=1}^{6} u_i^{(t)}$$
 Sobre este modelo se comparan dos regímenes institucionales:
 
 - **Negociación sin verificación ni reputación (`NoRep_Unverified`):** el coordinador confía en la utilidad declarada y no penaliza el engaño. Defraudar evita el coste de esfuerzo y permite capturar adjudicaciones, llevando el juego al **Equilibrio de Nash** en $(D,D)$. Este resultado es **Pareto-ineficiente**, ya que la cooperación mutua $(C,C)$ mejora simultáneamente los pagos de ambos agentes y la calidad musical del solo.
+
 - **Interacción repetida con verificación y reputación (`Repeated_WithRep`):** se activan la auditoría preventiva y la exclusión de futuras rondas `CFP` cuando la reputación cae por debajo de `0.40` (Sección 4.4). Aunque defraudar ahorra esfuerzo en las primeras rondas, conduce rápidamente a la exclusión ($\text{active}_i^{(t)} = 0$) y a la pérdida de ingresos futuros.
 
 El propósito del diseño de mecanismos es comprobar si estas reglas desplazan el Equilibrio de Nash desde $(D,D)$ hasta $(C,C)$, logrando un perfil que sea a la vez **óptimo de Pareto** (ningún jugador puede mejorar su pago sin empeorar al otro) y el que maximiza el bienestar colectivo $W = U_1 + U_2$.
@@ -440,7 +466,9 @@ Todas las configuraciones logran una validez estructural del $100\,\%$ gracias a
 De ambas métricas se pueden realizar tres observaciones:
 
 - **La variedad aislada no garantiza musicalidad.** `Random` obtiene la mayor variedad ($0{,}753$) por su aleatoriedad, pero presenta resultados considerablemente inferiores en armonía ($0{,}422$) y coherencia ($0{,}393$), confirmando la necesidad de evaluar múltiples dimensiones simultáneamente.
+
 - **Ventaja de la planificación y efecto de $\gamma$.** `VI (g=0.95)` alcanza $0{,}725$ de media global ($+41{,}2\,\%$ sobre `Random` y $+16{,}1\,\%$ sobre `Reactive`). Al ser la función de recompensa densa (valora cada paso), `VI (g=0.10)` obtiene una media muy cercana ($0{,}728$). No obstante, $\gamma = 0{,}95$ mejora la coherencia ($0{,}938$ frente a $0{,}928$) y la variedad ($0{,}530$ frente a $0{,}523$) a costa de $2{,}59\times$ más tiempo de cómputo.
+
 - **Compromiso entre *Value Iteration* (VI) y *Q-Learning* en las condiciones evaluadas.** Con 1500 episodios por frase, `Q-Learning` supera a `Reactive` en un $+8{,}0\,\%$ y alcanza el $93{,}0\,\%$ de la calidad global de `VI (g=0.95)` en un $63{,}3\,\%$ menos de tiempo ($228{,}6$ ms frente a $623{,}2$ ms). Este ahorro temporal **no debe interpretarse como una superioridad general de *Q-Learning***, sino como consecuencia del presupuesto fijo de episodios frente al número de iteraciones que requiere VI con $\gamma = 0{,}95$ (aumentar los episodios para igualar la calidad de VI elevaría su tiempo por encima de este). En términos prácticos, **planificar con VI es preferible** cuando el modelo $(P, R)$ es conocido y el espacio de estados es acotado (garantiza optimalidad exacta con $\sigma = 0$), mientras que ***Q-Learning* resulta ventajoso** cuando la dinámica o la recompensa son desconocidas —por ejemplo, retroalimentación de un músico humano— o cuando el espacio de estados crece combinatoriamente y dificulta barrer todo $S \times A$.
 
 En conjunto, el experimento confirma que la planificación mediante MDP proporciona los mejores resultados globales dentro de las configuraciones evaluadas. Por su parte, *Q-Learning* demuestra que es posible aproximarse a ese rendimiento sin disponer de un modelo explícito de transición y recompensa, aunque con una ligera pérdida de calidad y una mayor variabilidad entre ejecuciones.
@@ -521,13 +549,72 @@ Desplazamiento de los pagos estratégicos y de la calidad musical entre regímen
 Los resultados muestran que la introducción de mecanismos de verificación y reputación modifica sustancialmente los incentivos de los participantes, confirmando cómo el diseño institucional transforma el equilibrio del juego:
 
 - **Régimen sin verificación ni reputación (`NoRep_Unverified`).** En este caso, la deserción resulta más ventajosa para ambos jugadores con independencia de la estrategia elegida por el contrario. Para $J_1$, $D$ es una estrategia estrictamente dominante tanto frente a $C$ ($0{,}842 > 0{,}562$) como frente a $D$ ($0{,}509 > -0{,}019$). En el caso de $J_2$, dado que sin arco dramático ganaría todas las frases en $(C, C)$, frente a $C$ preferiría cooperar ($1{,}212 > 0{,}831$); sin embargo, anticipando que $J_1$ jugará racionalmente $D$, la mejor respuesta de $J_2$ es también $D$ ($0{,}509 > -0{,}008$). Por **eliminación iterada de estrategias estrictamente dominadas**, el único Equilibrio de Nash es $(D, D)$, un resultado **Pareto-ineficiente** frente a $(C, C)$ (que mejora estrictamente a ambos jugadores, eleva el bienestar en $+74{,}1\,\%$ y la calidad musical en $+313{,}1\,\%$).
+
 - **Régimen repetido con verificación y reputación (`Repeated_WithRep`).** La auditoría y exclusión invierten los incentivos y convierten a $C$ en estrategia estrictamente dominante para ambos jugadores ($0{,}878 > 0{,}255$ y $1{,}177 > 0{,}509$ para $J_1$; $0{,}878 > 0{,}250$ y $1{,}214 > 0{,}509$ para $J_2$). El único Equilibrio de Nash se desplaza a $(C, C)$. Comprobando las cuatro combinaciones de la matriz, $(C, C)$ es **óptimo de Pareto en la configuración ejecutada** —ningún otro perfil mejora a un jugador sin empeorar al otro: $(C, D)$ perjudica a $J_2$, $(D, C)$ perjudica a $J_1$ y $(D, D)$ empeora a ambos— y maximiza el bienestar social ($+72{,}4\,\%$ en $W$ y $+308{,}2\,\%$ en calidad frente a $(D, D)$).
+
 - **Equidad y resistencia a desviaciones unilaterales.** En `Repeated_WithRep`, el arco dramático equilibra los pagos en $(C, C)$ ($U_1 = U_2 = +0{,}878$), frente a la fuerte asimetría sin arco ($0{,}562$ frente a $1{,}212$). Además, ante deserciones unilaterales ($(C, D)$ o $(D, C)$), la exclusión del infractor mantiene la calidad global por encima de $0{,}727$. Por último, la elevada desviación individual en $(D, D)$ ($\sigma \approx 0{,}33$) frente a la estabilidad de $W$ ($\sigma = 0{,}045$) se debe a la alternancia del orden de inscripción entre semillas pares e impares para desempatar simétricamente cuando ambos declaran `0.97`.
 
 En definitiva, el experimento muestra que la estructura de incentivos condiciona directamente el comportamiento de los agentes. Sin verificación ni reputación, la deserción constituye la estrategia dominante y conduce a un equilibrio de baja calidad. Al incorporar auditoría, reputación y exclusión progresiva, la cooperación pasa a ser la alternativa más beneficiosa para ambos participantes, alineando el equilibrio individual con un resultado de mayor calidad musical y bienestar colectivo.
 
-# 7. Conclusiones
-TO-DO
+# 7. Conclusiones, limitaciones y opinión personal
+## 7.1. Síntesis de hallazgos
+El desarrollo y la evaluación experimental de **ColTrain** han permitido comprobar que la composición colaborativa de solos de blues constituye un entorno adecuado para explorar e integrar algunos de los principales paradigmas de los sistemas multiagente actuales. A través de los cuatro experimentos realizados ($N = 30$ semillas por configuración), se han obtenido resultados que permiten extraer cuatro conclusiones principales:
 
-# 8. Bibliografía y anexos
-TO-DO
+- **Planificación secuencial frente a aprendizaje y reglas locales (Experimento 1).** Los resultados muestran que modelar la generación de cada frase como un MDP de horizonte finito y resolverlo mediante *Value Iteration* ($\gamma = 0{,}95$) ofrece mejores resultados que las estrategias aleatorias ($+41{,}2\,\%$) y reactivas ($+16{,}1\,\%$). Además, la incorporación de una capa reactiva de seguridad permite mantener una validez estructural del $100\,\%$. Por otro lado, *Q-Learning* consigue aproximarse al rendimiento de la planificación óptima, alcanzando un $93{,}0\,\%$ del resultado obtenido por `VI (g=0.95)`, sin necesidad de conocer previamente la dinámica del entorno ni su función de recompensa. Estos resultados ponen de manifiesto que ambos enfoques tienen ámbitos de aplicación diferentes: *Value Iteration* resulta especialmente adecuado cuando se dispone de un modelo conocido y un espacio de estados discreto, mientras que el aprendizaje por refuerzo ofrece mayores posibilidades cuando las recompensas son desconocidas o el problema tiene una complejidad que dificulta la resolución exacta.
+
+- **Separación entre negociación y confianza (Experimento 2).** El protocolo *Contract Net* proporciona un mecanismo eficaz para gestionar la comunicación y la asignación de tareas entre agentes. Sin embargo, los experimentos también muestran que la negociación, por sí sola, no es suficiente para garantizar un comportamiento honesto. La presencia de un único agente oportunista provoca que este acapare el $100\,\%$ de las frases, reduciendo la calidad del solo en un $74{,}8\,\%$. La incorporación de un mecanismo independiente de auditoría preventiva (`CriticAgent`), junto con un sistema de reputación gestionado por `DirectorBDI`, permite detectar y evitar estas situaciones antes de adjudicar las tareas. De esta manera, se recupera el $100\,\%$ de la calidad de referencia y, tras dos infracciones, se excluye al agente deshonesto, reduciendo además el tráfico ACL en un $20{,}0\,\%$ respecto al escenario sin verificación. Todo ello supone un incremento del tiempo de ejecución de apenas un $1{,}5\,\%$ frente al escenario honesto de referencia. Por tanto, los resultados respaldan la conveniencia de separar los mecanismos de negociación de aquellos encargados de supervisar la fiabilidad de los participantes.
+
+- **Generación de estructura musical mediante Pareto y arco dramático (Experimento 3).** La utilización de una escalarización estática con pesos fijos favorece de forma excesiva al perfil Expresivo, que recibe el $97{,}8\,\%$ de las adjudicaciones, limitando considerablemente la participación del perfil Formal. En cambio, combinar el Frente de Pareto —que permite descartar las propuestas dominadas— con una ponderación dinámica basada en un arco dramático produce un reparto equilibrado entre los agentes ($3{,}00 / 3{,}00$). Esta configuración obtiene también la mejor alineación con la estructura narrativa prevista (`arc_score = 0.858`) y la mayor coherencia melódica global ($0{,}958$). Uno de los aspectos más relevantes de este resultado es que ninguno de los solistas conoce de antemano la planificación completa de los doce compases ni dispone de turnos asignados de forma rígida: la estructura y el contraste entre estilos surgen progresivamente a partir de las interacciones entre los agentes y de los mecanismos de selección y coordinación empleados.
+
+- **Diseño de mecanismos e incentivos para la cooperación (Experimento 4).** En ausencia de mecanismos de verificación y memoria, los agentes terminan optando por la deserción, lo que conduce al sistema hacia un Equilibrio de Nash Pareto-ineficiente, $(D, D)$, con una calidad reducida ($Q = 0{,}184$). Sin embargo, al introducir interacción repetida, verificación de las acciones y mecanismos de exclusión basados en la reputación, el comportamiento cooperativo pasa a ser la estrategia estrictamente dominante para ambos agentes. Como consecuencia, el equilibrio se desplaza hacia $(C, C)$, alcanzando un resultado eficiente en sentido de Pareto, equilibrado ($U_1 = U_2 = +0{,}878$) y resistente frente a desviaciones unilaterales. Este experimento pone de manifiesto la importancia que tienen los incentivos y los mecanismos de supervisión a la hora de favorecer la cooperación en entornos multiagente.
+
+En conjunto, los cuatro experimentos muestran que la calidad de un sistema multiagente no depende únicamente de la capacidad individual de sus agentes, sino también de cómo se coordinan, negocian, supervisan y adaptan sus decisiones. En ColTrain, esta combinación permite abordar la generación musical como un problema de planificación y, al mismo tiempo, como un proceso de colaboración entre entidades con objetivos y preferencias diferentes.
+
+## 7.2. Limitaciones actuales
+A pesar de los resultados obtenidos, es importante tener en cuenta algunas limitaciones del sistema y del propio diseño experimental. Estas restricciones no invalidan las conclusiones alcanzadas, pero sí delimitan el alcance de los resultados y permiten identificar aspectos que podrían mejorarse en futuras versiones:
+
+- **Discretización y horizonte de planificación local.** La utilización de una rejilla fija de corcheas y de un rango de dos octavas (`[60, 84]`) simplifica el espacio de estados y hace viable la resolución exacta del MDP. No obstante, esta decisión también limita la expresividad musical del sistema. En particular, dificulta la representación de recursos característicos del blues, como los tresillos complejos, las variaciones de *microtiming* o las frases que se desarrollan de forma natural entre distintas secciones. Además, la continuidad entre frases consecutivas se modela únicamente a partir de la última nota ejecutada (`prev_pitch`), sin incorporar una memoria que permita mantener o desarrollar ideas musicales a lo largo de intervenciones más extensas.
+
+- **Evaluación basada exclusivamente en métricas simbólicas.** Las valoraciones realizadas por `CriticAgent` se apoyan en heurísticas derivadas de la teoría musical. Este enfoque permite obtener resultados reproducibles y facilita la comparación objetiva entre configuraciones, además de dificultar que los agentes consigan puntuaciones elevadas mediante comportamientos triviales. Sin embargo, una evaluación basada en reglas y métricas simbólicas no puede reflejar por completo la percepción musical humana. Por ello, sería necesario complementar los resultados con pruebas de escucha y valoraciones realizadas por músicos y oyentes.
+
+- **Limitaciones derivadas del diseño experimental.** Algunas características del banco de pruebas influyen en los resultados observados. Por ejemplo, el uso de recompensas densas, calculadas paso a paso, reduce las diferencias de rendimiento entre valores bajos ($\gamma = 0{,}10$) y altos ($\gamma = 0{,}95$) del factor de descuento. Asimismo, la auditoría preventiva permite detectar las propuestas fraudulentas antes de enviar `ACCEPT_PROPOSAL`, por lo que `replan_count = 0.0` en los experimentos realizados. Esto significa que no se ha llegado a evaluar el escenario más exigente, en el que un agente presenta inicialmente una propuesta legítima, obtiene la adjudicación y posteriormente entrega un resultado diferente al comprometido.
+
+- **Ejecución *offline** y escala reducida.** Aunque el sistema genera el acompañamiento armónico y rítmico mediante algoritmos, estos componentes no participan en el proceso de deliberación multiagente. Además, la generación de componentes musicales se realiza fuera de línea, por lo que todavía no se ha evaluado el comportamiento del sistema en un contexto de improvisación en tiempo real. Estas decisiones permiten mantener un entorno experimental controlado, pero limitan su aplicación directa a situaciones de interpretación musical interactiva.
+
+
+## 7.3. Valoración personal y reflexión sobre la IA en la creación artística
+Más allá de los resultados numéricos, el desarrollo de ColTrain ha resultado especialmente didáctico desde dos perspectivas relacionadas con el propio proceso de diseño e ingeniería.
+
+La primera tiene que ver con el diseño y ajuste de los perfiles de recompensa (`FormalProfile` y `ExpressiveProfile`). Traducir conceptos e intuiciones musicales a funciones matemáticas concretas ha sido uno de los retos más importantes del proyecto. Decidir cómo debe resolver una quinta disminuida, cuándo resulta conveniente introducir un silencio para dar espacio a una frase o cómo evitar que el planificador genere patrones demasiado repetitivos ha requerido un proceso iterativo dedicado a escuchar los resultados, analizarlos y ajustar los criterios de evaluación, comprobando que una puntuación elevada desde el punto de vista matemático no siempre se corresponde con una frase musical convincente.
+
+El segundo aspecto especialmente satisfactorio ha sido comprobar cómo emerge el comportamiento colaborativo a partir de las interacciones entre los agentes. Sin establecer turnos rígidos ni programar de antemano una distribución de las intervenciones, dos solistas con prioridades diferentes consiguen repartirse el desarrollo del solo y construir una estructura musical coherente. Observar cómo este comportamiento aparece como consecuencia de los incentivos, la negociación y la selección mediante el Frente de Pareto ha sido una de las experiencias más enriquecedoras del desarrollo.
+
+Por otra parte, el proyecto también ha servido para reflexionar sobre el papel que puede desempeñar la inteligencia artificial en la creación artística. Los sistemas de este tipo ofrecen posibilidades muy atractivas como herramientas de exploración, experimentación o apoyo al aprendizaje de la teoría musical y de los procesos de coordinación. Sin embargo, su capacidad para generar resultados variados y estructuralmente coherentes no debe confundirse con la creatividad o la intención artística humanas.
+
+Incluso cuando se introduce cierto grado de aleatoriedad, como ocurre con la exploración $\varepsilon$-greedy o el aprendizaje mediante prueba y error, las variaciones obtenidas no equivalen necesariamente a una decisión artística consciente. La espontaneidad, las sinergias entre músicos y público, o la capacidad de romper una regla de forma deliberada para conseguir un determinado efecto expresivo siguen siendo aspectos difíciles de representar mediante mecanismos computacionales.
+
+Por ello, considero que el principal valor de proyectos como ColTrain no está en intentar sustituir al músico, sino en explorar nuevas formas de colaboración entre la inteligencia artificial y las personas, así como en comprender mejor cómo pueden interactuar la planificación, los incentivos y la coordinación en un entorno creativo. Desde esta perspectiva, la inteligencia artificial puede convertirse en una herramienta para ampliar las posibilidades de experimentación musical, sin que ello implique restar importancia al papel de la sensibilidad y la creatividad humanas.
+
+# 8. Fuentes y referencias
+La base teórica y metodológica de **ColTrain** procede fundamentalmente de los apuntes de la asignatura **Síntesis, Verificación y Razonamiento de Agentes Inteligentes (SVRAI)**, impartida en el Máster Universitario en Lógica, Computación e Inteligencia Artificial de la Universidad de Sevilla, así como de los enlaces y especificaciones técnicas referenciados dentro de cada tema.
+
+En particular, los distintos componentes del sistema se apoyan en los siguientes contenidos del temario:
+
+- **Tema 1 (Agentes y entornos):** especificación PEAS de los agentes (solistas y director), clasificación de las propiedades del entorno musical (observabilidad parcial/total, determinismo frente a incertidumbre social, secuencialidad y carácter discreto/multiagente) y diseño de la medida de rendimiento en `CriticAgent`.
+
+- **Tema 2 (Arquitecturas de agentes):** arquitectura híbrida en tres capas (`ReactiveLayer`, `DeliberativeLayer` y `SocialLayer`) con prioridad de seguridad para los solistas, y modelo deliberativo BDI (`DirectorBDI`) con distinción entre deseos en conflicto, persistencia de intenciones y criterios de reconsideración.
+
+- **Tema 3 (Planificación y aprendizaje por refuerzo):** formulación de la generación melódica como Proceso de Decisión de Markov (MDP), resolución exacta mediante *Value Iteration*, análisis del factor de descuento $\gamma$ y contraste con el aprendizaje libre de modelo mediante *Q-Learning* tabular con exploración $\varepsilon$-greedy.
+
+- **Tema 4 (Comunicación, protocolos e interacción):** lenguaje de comunicación entre agentes basado en **FIPA-ACL** (performativos y ontología compartida), delegación de tareas mediante el **Contract Net Protocol (CNP)** frente a subastas y separación entre el protocolo de negociación y la capa independiente de verificación y reputación ante agentes deshonestos.
+
+- **Tema 5 (Sistemas multiagente, optimización y teoría de juegos):** distinción entre propiedades individuales y comportamiento emergente (arco dramático), optimización multiobjetivo mediante dominancia y **Frente de Pareto**, análisis en teoría de juegos (eliminación iterada de estrategias dominadas, Equilibrio de Nash frente a óptimo de Pareto) e influencia de la interacción repetida y el diseño de mecanismos sobre la cooperación.
+
+### Documentación técnica y estándares consultados
+- **Apuntes de SVRAI (Temas 1 a 5)** y enlaces complementarios incluidos en el material docente de la asignatura. Máster Universitario en Lógica, Computación e Inteligencia Artificial, Universidad de Sevilla (curso 2025/2026).
+
+- **FIPA (Foundation for Intelligent Physical Agents).** *FIPA ACL Message Structure Specification* (SC00061G) y *FIPA Contract Net Interaction Protocol Specification* (SC00029H), consultados a través de los enlaces del Tema 4.
+
+- **Mido — MIDI Objects for Python.** Documentación oficial para la generación, secuenciación y exportación de pistas MIDI (`https://mido.readthedocs.io/`).
+
+- **NumPy y Matplotlib.** Documentación oficial empleada para el cálculo numérico, agregación estadística y generación de gráficas experimentales y *Piano Rolls*.
