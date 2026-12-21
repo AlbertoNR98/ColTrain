@@ -389,7 +389,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--no-midi",
         action="store_true",
-        help="Desactiva la exportación de archivos MIDI de muestra (seed=0).",
+        help="Desactiva la exportación de archivos MIDI de muestra.",
     )
 
     return parser.parse_args()

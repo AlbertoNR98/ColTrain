@@ -163,7 +163,7 @@ def run_experiment_2(
         seeds: Número de semillas utilizadas en cada escenario.
         progression: Progresión de blues utilizada en las pruebas.
         output_dir: Carpeta donde se guardan los resultados.
-        export_midi: Si es True, exporta el solo correspondiente a seed=0.
+        export_midi: Si es True, exporta el solo correspondiente a la mejor seed.
 
     Returns:
         Diccionario con las medias y desviaciones típicas de cada escenario.
@@ -352,7 +352,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--no-midi",
         action="store_true",
-        help="Desactiva la exportación de archivos MIDI de muestra (seed=0).",
+        help="Desactiva la exportación de archivos MIDI de muestra.",
     )
 
     return parser.parse_args()

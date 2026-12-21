@@ -1,6 +1,6 @@
 # ColTrain
 
-Sistema Multiagente (MAS) para la generación colaborativa de solos de blues de 12 compases, desarrollado como proyecto de la asignatura **Sistemas Virtuales y Razonamiento con Agentes Inteligentes (SVRAI)**, correspondiente al **Máster Universitario en Lógica, Computación e Inteligencia Artificial** de la Universidad de Sevilla.
+Sistema Multiagente (MAS) para la generación colaborativa de solos de blues de 12 compases, desarrollado como proyecto de la asignatura **Síntesis, Verificación y Razonamiento de Agentes Inteligentes (SVRAI)**, correspondiente al **Máster Universitario en Lógica, Computación e Inteligencia Artificial** de la Universidad de Sevilla.
 
 El sistema combina conceptos de teoría musical con un enfoque multiagente, en el que distintos agentes colaboran para generar, proponer y evaluar frases melódicas, dando lugar a solos musicalmente coherentes y expresivos.
 
@@ -145,7 +145,7 @@ python -m src.main --mode bdi --with-dishonest --progression blues_C_standard --
 ```
 
 ## Experimentos
-Los experimentos evalúan de forma sistemática y reproducible los distintos componentes del sistema. Todas las ejecuciones utilizan el `CriticAgent` como evaluador determinista, agregan media y desviación típica sobre múltiples semillas en formato CSV, generan gráficas PNG y exportan un solo MIDI representativo (`seed=0`) por configuración.
+Los experimentos evalúan de forma sistemática y reproducible los distintos componentes del sistema. Todas las ejecuciones utilizan el `CriticAgent` como evaluador determinista, agregan media y desviación típica sobre múltiples semillas en formato CSV, generan gráficas PNG y exportan un solo MIDI representativo (correspondiente a la semilla que ha obtenido mejores resultados) por configuración.
 
 ### Experimento 1: Planificación (Value Iteration) vs. Aprendizaje (Q-Learning)
 Compara cinco configuraciones sobre la progresión `blues_C_standard` utilizando el mismo perfil (`FormalProfile`) para analizar el efecto de planificar con horizonte futuro frente a estrategias miopes, así como el coste computacional del aprendizaje sin modelo frente a la planificación exacta:
@@ -157,11 +157,11 @@ Compara cinco configuraciones sobre la progresión `blues_C_standard` utilizando
 
 #### Parámetros disponibles (`experiments.exp1_planning_vs_rl`)
 | Parámetro | Valor por defecto | Descripción |
-| :--- | :--- | :--- |
-| `--seeds` | `30` | Número de semillas aleatorias ejecutadas por configuración para calcular media y desviación típica. |
-| `--ql-episodes` | `1500` | Número de episodios de entrenamiento por frase para el agente `Q-Learning`. |
-| `--output-dir` | `output` | Carpeta donde se guardan el CSV, las gráficas y los MIDIs de muestra. |
-| `--no-midi` | Desactivado | Si se indica, omite la exportación de los archivos `.mid` representativos (`seed=0`). |
+| . | - | - |
+| `--seeds` | `30` | Número de semillas aleatorias ejecutadas por configuración para calcular media y desviación típica |
+| `--ql-episodes` | `1500` | Número de episodios de entrenamiento por frase para el agente `Q-Learning` |
+| `--output-dir` | `output` | Carpeta donde se guardan el CSV, las gráficas y los MIDIs de muestra |
+| `--no-midi` | Desactivado | Si se indica, omite la exportación de los archivos `.mid` representativos |
 
 #### Ejemplos de ejecución
 ```bash
@@ -180,10 +180,10 @@ Evalúa la robustez del protocolo *Contract Net* ante un agente oportunista (`Di
 
 #### Parámetros disponibles (`experiments.exp2_cnp_reputation`)
 | Parámetro | Valor por defecto | Descripción |
-| :--- | :--- | :--- |
-| `--seeds` | `30` | Número de semillas aleatorias ejecutadas por configuración para calcular media y desviación típica. |
-| `--output-dir` | `output` | Carpeta donde se guardan el CSV, las gráficas y los MIDIs de muestra. |
-| `--no-midi` | Desactivado | Si se indica, omite la exportación de los archivos `.mid` representativos (`seed=0`). |
+| - | - | - |
+| `--seeds` | `30` | Número de semillas aleatorias ejecutadas por configuración para calcular media y desviación típica |
+| `--output-dir` | `output` | Carpeta donde se guardan el CSV, las gráficas y los MIDIs de muestra |
+| `--no-midi` | Desactivado | Si se indica, omite la exportación de los archivos `.mid` representativos |
 
 #### Ejemplos de ejecución
 ```bash
@@ -203,10 +203,10 @@ Analiza el compromiso multiobjetivo (Armonía vs. Expresividad) y la necesidad d
 
 #### Parámetros disponibles (`experiments.exp3_pareto_bdi`)
 | Parámetro | Valor por defecto | Descripción |
-| :--- | :--- | :--- |
-| `--seeds` | `30` | Número de semillas aleatorias ejecutadas por configuración para calcular media y desviación típica. |
-| `--output-dir` | `output` | Carpeta donde se guardan el CSV, las gráficas y los MIDIs de muestra. |
-| `--no-midi` | Desactivado | Si se indica, omite la exportación de los archivos `.mid` representativos (`seed=0`). |
+| - | - | - |
+| `--seeds` | `30` | Número de semillas aleatorias ejecutadas por configuración para calcular media y desviación típica |
+| `--output-dir` | `output` | Carpeta donde se guardan el CSV, las gráficas y los MIDIs de muestra |
+| `--no-midi` | Desactivado | Si se indica, omite la exportación de los archivos `.mid` representativos |
 
 #### Ejemplos de ejecución
 ```bash
@@ -224,10 +224,10 @@ Modela la interacción estratégica entre dos solistas que eligen entre **Cooper
 
 #### Parámetros disponibles (`experiments.exp3_pareto_bdi`)
 | Parámetro | Valor por defecto | Descripción |
-| :--- | :--- | :--- |
-| `--seeds` | `30` | Número de semillas aleatorias ejecutadas por configuración para calcular media y desviación típica. |
-| `--output-dir` | `output` | Carpeta donde se guardan el CSV, las gráficas y los MIDIs de muestra. |
-| `--no-midi` | Desactivado | Si se indica, omite la exportación de los archivos `.mid` representativos (`seed=0`). |
+| - | - | - |
+| `--seeds` | `30` | Número de semillas aleatorias ejecutadas por configuración para calcular media y desviación típica |
+| `--output-dir` | `output` | Carpeta donde se guardan el CSV, las gráficas y los MIDIs de muestra |
+| `--no-midi` | Desactivado | Si se indica, omite la exportación de los archivos `.mid` representativos |
 
 #### Ejemplos de ejecución
 ```bash
