@@ -115,7 +115,7 @@ Esta separación permite desarrollar, probar y sustituir componentes de forma ai
 El comportamiento de los agentes se especifica mediante el marco **PEAS** (*Performance, Environment, Actuators, Sensors*) para los dos roles principales del sistema: los agentes solistas, responsables de proponer frases musicales, y el coordinador `DirectorBDI`, encargado de articular el solo completo.
 
 | Componente PEAS | Agentes solistas | Coordinador (`DirectorBDI`) |
-| - | - | - |
+| :-: | :-: | :-: |
 | **Performance (P)** | Recompensa acumulada según su perfil estilístico (`Formal` o `Expresivo`), cumplimiento de restricciones estructurales, tasa de adjudicación en el CNP y mantenimiento de reputación. | Alineación del solo con el arco dramático (`arc_score`), equilibrio entre las métricas de `CriticAgent`, alternancia de perfiles, detección de fraudes y eficiencia del tráfico ACL. |
 | **Environment (E)** | Entorno discreto de blues (`BluesEnvironment`: 96 corcheas, seis frases y acordes por paso) y canal de comunicación compartido (`MessageBus`). | Progresión armónica completa, historial de frases aceptadas, conjunto de solistas participantes y registro dinámico de reputación. |
 | **Actuators (A)** | Emisión de secuencias de eventos musicales (`pitch`, `HOLD` y `None`) con articulación y *velocity*; envío de mensajes ACL (`PROPOSE`, `REFUSE`, `INFORM`). | Envío de convocatorias (`CFP`), aceptación o rechazo (`ACCEPT_PROPOSAL`, `REJECT_PROPOSAL`), actualización de reputaciones, exclusión de infractores y ensamblaje del solo final. |
@@ -143,7 +143,7 @@ Las clases implementadas en `src/agents/` incluyen desde agentes sencillos basad
 La siguiente tabla resume los agentes implementados, su función dentro del proyecto y los mecanismos que utilizan para tomar decisiones.
 
 | Clase (archivo) | Tipo de agente | Función en ColTrain | Mecanismo de decisión | Participación |
-| - | - | - | - | - |
+| :-: | :-: | :-: | :-: | :-: |
 | `RandomAgent` (`baselines.py`) | Aleatorio (sin modelo) | Referencia de rendimiento básico. | Selección aleatoria de alturas, duraciones y silencios dentro del rango MIDI permitido | Exp. 1 y CLI (`random`) |
 | `ReactiveFormalAgent` (`baselines.py`) | Reactivo simple | Referencia basada en reglas musicales locales | Reglas `IF-THEN` que seleccionan notas del acorde y movimientos por grados conjuntos, sin considerar un horizonte futuro | Exp. 1 y CLI (`reactive`) |
 | `HybridSoloist` — Formal (`soloist.py`) | Híbrido de tres capas (basado en utilidad y MDP) | Solista orientado a la estabilidad armónica | Planificación mediante `PhraseMDP` y *Value Iteration*, utilizando `FormalProfile` y la protección de `ReactiveLayer` | Exp. 1–4 y CLI (`formal_vi`, `cnp`, `bdi`) |
@@ -373,7 +373,7 @@ El **Frente de Pareto** reúne las propuestas no dominadas: soluciones eficiente
 No obstante, pertenecer al Frente de Pareto no implica que una propuesta sea adecuada para cualquier momento del solo. Para incorporar la dimensión temporal, `DirectorBDI` emplea una **escalarización dinámica** guiada por un arco dramático de seis fases (`DEFAULT_DRAMATIC_ARC`), que ajusta los pesos de las cuatro métricas a lo largo de los doce compases:
 
 | Frase (compases) | Acordes | Armonía | Coherencia | Variedad | Expresividad | Perfil favorecido |
-| :---: | :---: | :---: | :---: | :---: | :---: | :--- |
+| :-: | :-: | :-: | :-: | :-: | :-: | :-: |
 | 1 (c. 1–2) | $\text{I}^7$ | $0{,}50$ | $0{,}35$ | $0{,}10$ | $0{,}05$ | Apertura estable (Formal) |
 | 2 (c. 3–4) | $\text{I}^7$ | $0{,}45$ | $0{,}35$ | $0{,}10$ | $0{,}10$ | Asentamiento armónico (Formal) |
 | 3 (c. 5–6) | $\text{IV}^7$ | $0{,}25$ | $0{,}20$ | $0{,}20$ | $0{,}35$ | Transición y tensión (Expresivo) |
@@ -446,7 +446,7 @@ python -m src.main --mode bdi --with-dishonest --gamma 0.95 --progression blues_
 El primer experimento estudia hasta qué punto la planificación secuencial mejora la calidad de las frases generadas frente a las estrategias aleatorias y reactivas. Para ello, se comparan cinco configuraciones sobre `FormalProfile`: dos líneas base (`Random` y `Reactive`), dos planificadores exactos por *Value Iteration* ($\gamma = 0{,}10$ y $\gamma = 0{,}95$) y un agente libre de modelo (`Q-Learning`, entrenado 1500 episodios por frase con $\gamma = 0{,}95$).
 
 | Configuración | Armonía | Coherencia | Variedad | Expresividad | Media global | Tiempo (ms) |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| :-: | :-: | :-: | :-: | :-: | :-: | :-: |
 | `Random` | $0{,}422 \pm 0{,}071$ | $0{,}393 \pm 0{,}065$ | $0{,}753 \pm 0{,}032$ | $0{,}486 \pm 0{,}074$ | $0{,}513 \pm 0{,}030$ | $0{,}05 \pm 0{,}01$ |
 | `Reactive` | $0{,}852 \pm 0{,}017$ | $0{,}934 \pm 0{,}026$ | $0{,}484 \pm 0{,}031$ | $0{,}228 \pm 0{,}036$ | $0{,}624 \pm 0{,}016$ | $0{,}11 \pm 0{,}02$ |
 | `VI (g=0.10)` | $0{,}985 \pm 0{,}000$ | $0{,}928 \pm 0{,}000$ | $0{,}523 \pm 0{,}000$ | $0{,}476 \pm 0{,}000$ | **$0{,}728 \pm 0{,}000$** | $240{,}6 \pm 5{,}7$ |
@@ -479,7 +479,7 @@ El segundo experimento analiza la robustez del protocolo de coordinación cuando
 Se compara una ejecución de referencia con dos solistas honestos (`Honest_BDI`) frente a la incorporación de `DishonestSoloist` sin protección (`Dishonest_NoVerif`) y con auditoría preventiva y reputación (`Dishonest_WithVerif`).
 
 | Escenario | Armonía | Coherencia | Expresividad | Media global | Victoria deshonesta (%) | Reputación final | Fraudes | Mensajes ACL | Tiempo (ms) |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| :-: | :-: | :-: | :-: | :-: | :-: | :-: | :-: | :-: | :-: |
 | `Honest_BDI` | $0{,}782 \pm 0{,}016$ | $0{,}958 \pm 0{,}015$ | $0{,}748 \pm 0{,}004$ | **$0{,}753 \pm 0{,}003$** | $0{,}0\,\%$ | — | $0{,}0$ | $42$ | $1336{,}8 \pm 14{,}8$ |
 | `Dishonest_NoVerif` | $0{,}201 \pm 0{,}058$ | $0{,}398 \pm 0{,}014$ | $0{,}162 \pm 0{,}063$ | $0{,}190 \pm 0{,}027$ | $100{,}0\,\%$ | $1{,}00$ | $0{,}0$ | $60$ | $1371{,}4 \pm 11{,}2$ |
 | `Dishonest_WithVerif` | $0{,}782 \pm 0{,}016$ | $0{,}958 \pm 0{,}015$ | $0{,}748 \pm 0{,}004$ | **$0{,}753 \pm 0{,}003$** | **$0{,}0\,\%$** | $0{,}20$ | $2{,}0$ | $48$ | $1357{,}2 \pm 14{,}7$ |
@@ -502,7 +502,7 @@ En esta prueba se comparan los solistas individuales (`Formal_Only`, `Expressive
 Además de las métricas musicales, se consideran dos indicadores específicos: `arc_score`, que mide la correspondencia entre las características musicales de cada frase y los pesos establecidos por el arco dramático, y la tasa de alternancia entre los solistas.
 
 | Configuración | Armonía | Coherencia | Expresividad | Media unif. | `arc_score` | Vict. (F / E) | Alternancia | Tiempo (ms) |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| :-: | :-: | :-: | :-: | :-: | :-: | :-: | :-: | :-: |
 | `Formal_Only` | $0{,}976 \pm 0{,}000$ | $0{,}938 \pm 0{,}000$ | $0{,}457 \pm 0{,}000$ | $0{,}725 \pm 0{,}000$ | $0{,}739 \pm 0{,}000$ | $6{,}00 / 0{,}00$ | $0{,}00$ | $644{,}8 \pm 51{,}2$ |
 | `Expressive_Only` | $0{,}670 \pm 0{,}000$ | $0{,}934 \pm 0{,}000$ | $0{,}957 \pm 0{,}000$ | $0{,}762 \pm 0{,}000$ | $0{,}806 \pm 0{,}000$ | $0{,}00 / 6{,}00$ | $0{,}00$ | $727{,}5 \pm 25{,}5$ |
 | `Fixed_Weighted_CNP` | $0{,}686 \pm 0{,}029$ | $0{,}926 \pm 0{,}015$ | $0{,}948 \pm 0{,}027$ | $0{,}765 \pm 0{,}005$ | $0{,}808 \pm 0{,}008$ | $0{,}13 / 5{,}87$ | $0{,}05$ | $1374{,}7 \pm 23{,}1$ |
@@ -532,7 +532,7 @@ Estas combinaciones se estudian bajo dos regímenes: `NoRep_Unverified`, sin aud
 La siguiente tabla recoge los pasos medios de cada jugador ($U_1$) y ($U_2$), el bienestar social ($W = U_1 + U_2$) y la calidad musical global ($Q$):
 
 | Régimen | Perfil | Pago $J_1$ ($U_1$) | Pago $J_2$ ($U_2$) | Bienestar ($W$) | Calidad ($Q$) |
-| :--- | :---: | :---: | :---: | :---: | :---: |
+| :-: | :-: | :-: | :-: | :-: | :-: |
 | `NoRep_Unverified` | $(C, C)$ | $+0{,}562 \pm 0{,}000$ | $+1{,}212 \pm 0{,}000$ | $+1{,}774 \pm 0{,}000$ | $0{,}762 \pm 0{,}000$ |
 | `NoRep_Unverified` | $(C, D)$ | $-0{,}019 \pm 0{,}021$ | $+0{,}831 \pm 0{,}021$ | $+0{,}812 \pm 0{,}041$ | $0{,}181 \pm 0{,}021$ |
 | `NoRep_Unverified` | $(D, C)$ | $+0{,}842 \pm 0{,}025$ | $-0{,}008 \pm 0{,}025$ | $+0{,}833 \pm 0{,}050$ | $0{,}192 \pm 0{,}025$ |
@@ -618,3 +618,89 @@ En particular, los distintos componentes del sistema se apoyan en los siguientes
 - **Mido — MIDI Objects for Python.** Documentación oficial para la generación, secuenciación y exportación de pistas MIDI (`https://mido.readthedocs.io/`).
 
 - **NumPy y Matplotlib.** Documentación oficial empleada para el cálculo numérico, agregación estadística y generación de gráficas experimentales y *Piano Rolls*.
+
+---
+
+# Anexo A. Catálogo de muestras MIDI y guía de escucha
+El conjunto completo de artefactos generados durante la evaluación experimental de **ColTrain** ($N = 30$ semillas por configuración) —que incluye tablas CSV, gráficas PNG, trazas JSON, representaciones *Piano Roll* y muestras MIDI— está disponible en la *Release* `v1.0.0` del repositorio del proyecto, dentro del archivo `coltrain_results_v1.0.zip`. Adicionalmente, para facilitar una escucha rápida y directa sin necesidad de disponer de un sintetizador o reproductor MIDI, en la carpeta adjunta de dicha *Release* se incluyen los correspondientes archivos de audio en formato `.mp3`, generados a partir de las muestras MIDI utilizando instrumentos virtuales de **GarageBand**.
+
+Para cada configuración experimental se ha exportado el archivo MIDI correspondiente a la mejor semilla, seleccionada de acuerdo con el criterio principal de evaluación de cada experimento: `composite` en los Experimentos 1 y 2, `arc_score` en el Experimento 3 y `solo_quality` en el Experimento 4. En aquellas configuraciones deterministas, donde todas las semillas producen resultados idénticos, se ha seleccionado la semilla `s0`.
+
+La siguiente tabla recoge las muestras MIDI disponibles (junto con sus equivalentes en `.mp3`) e indica los principales aspectos musicales o comportamientos del sistema que se pueden apreciar al escucharlas.
+
+| Experimento | Archivo MIDI (`output/exp*_midis/`) | Configuración | Rasgo musical o fenómeno a observar |
+| :-: | :-: | :-: | :-: |
+| 1 | `exp1_random_best_s16.mid` | `Random` | Saltos melódicos poco relacionados entre sí y disonancias frecuentes, a pesar de la elevada entropía de las decisiones |
+| 1 | `exp1_reactive_best_s12.mid` | `Reactive` | Notas generalmente consonantes, pero con un fraseo plano, repetitivo y escasamente articulado |
+| 1 | `exp1_vi_g010_best_s0.mid` | `VI (g=0.10)` | Buena resolución armónica local, especialmente en los tiempos fuertes, siguiendo el perfil Formal |
+| 1 | `exp1_vi_g095_best_s0.mid` | `VI (g=0.95)` | Contornos melódicos más coherentes y finales de frase con resoluciones mejor definidas |
+| 1 | `exp1_qlearning_best_s21.mid` | `Q-Learning` | Comportamiento musical próximo al de `VI`, aprendido sin disponer de un modelo explícito, aunque con algunas irregularidades |
+| 2 | `exp2_honest_bdi_best_s19.mid` | `Honest_BDI` | Alternancia equilibrada entre los perfiles Formal y Expresivo |
+| 2 | `exp2_dishonest_noverif_best_s2.mid` | `Dishonest_NoVerif` | Deterioro general de la composición: el agente intruso impone un motivo repetitivo y de baja calidad |
+| 2 | `exp2_dishonest_withverif_best_s19.mid` | `Dishonest_WithVerif` | Recuperación de la calidad musical de referencia tras detectar y neutralizar al agente deshonesto |
+| 3 | `exp3_formal_only_best_s0.mid` | `Formal_Only` | Consonancia estable a lo largo de las seis frases, con un nivel de tensión musical relativamente bajo |
+| 3 | `exp3_expressive_only_best_s0.mid` | `Expressive_Only` | Uso destacado de *blue notes*, síncopas y *bends*, sin una fase clara de reposo o resolución |
+| 3 | `exp3_fixed_weighted_cnp_best_s22.mid` | `Fixed_Weighted_CNP` | Predominio casi absoluto del perfil Expresivo como consecuencia de la utilización de pesos fijos |
+| 3 | `exp3_directorbdi_pareto_best_s19.mid` | `DirectorBDI_Pareto` | Desarrollo de un arco dramático completo, con una apertura Formal, un clímax Expresivo y un cierre Formal |
+| 4 | `exp4_norep_unverified_cc_best_s0.mid` | `NoRep (C, C)` | Cooperación entre ambos agentes, aunque sin un arco dramático definido y con predominio del perfil Expresivo |
+| 4 | `exp4_norep_unverified_dd_best_s20.mid` | `NoRep (D, D)` | Equilibrio de Nash ineficiente: ambos agentes optan por la deserción y la calidad del solo se deteriora considerablemente |
+| 4 | `exp4_repeated_withrep_cc_best_s19.mid` | `WithRep (C, C)` | Cooperación estable, correspondiente al Equilibrio de Nash y al resultado óptimo de Pareto del modelo |
+| 4 | `exp4_repeated_withrep_dd_best_s20.mid` | `WithRep (D, D)` | Permite contrastar directamente el comportamiento de los agentes ante la deserción dentro del mismo régimen institucional |
+
+# Anexo B. Reproducibilidad, trazas FIPA-ACL y comparación visual
+## B.1. Comandos de reproducción
+Una vez instaladas las dependencias necesarias mediante el comando:
+
+```bash
+pip install -r requirements.txt
+```
+
+es posible volver a ejecutar los cuatro experimentos y reproducir los resultados presentados en la Sección 6. Para ello, basta con ejecutar los siguientes comandos desde el directorio raíz del proyecto:
+
+```bash
+python -m experiments.exp1_planning_vs_rl --seeds 30
+python -m experiments.exp2_cnp_reputation --seeds 30
+python -m experiments.exp3_pareto_bdi --seeds 30
+python -m experiments.exp4_game_theory --seeds 30
+```
+
+Además, para generar de forma individual los archivos MIDI, las representaciones *Piano Roll* y las trazas JSON correspondientes a algunas de las configuraciones destacadas en el Anexo A, se pueden utilizar los siguientes comandos:
+
+```bash
+python -m src.main --mode formal_vi --gamma 0.95 --progression blues_C_standard --seed 0
+python -m src.main --mode expressive_vi --gamma 0.95 --progression blues_C_standard --seed 0
+python -m src.main --mode bdi --gamma 0.95 --progression blues_C_standard --seed 19
+python -m src.main --mode bdi --with-dishonest --gamma 0.95 --progression blues_C_standard --seed 19
+```
+
+## B.2. Estructura de una traza FIPA-ACL con detección de fraude
+Cada ejecución colaborativa genera un archivo `output/trace_*.json` que contiene el registro completo de los mensajes intercambiados a través de `MessageBus`. Como ejemplo, se analiza a continuación la traza `trace_bdi_dishonest_blues_C_standard_s19.json`, que contiene 48 mensajes y permite observar cómo se desarrolla el proceso de negociación y detección de comportamientos fraudulentos.
+
+Durante las dos primeras rondas se sigue el siguiente ciclo de interacción:
+
+1. **`CFP` (`director_bdi` $\to$ `formal_soloist`, `expressive_soloist`, `dishonest_soloist`).** El director envía a los solistas el contexto armónico de la frase que deben generar, junto con los pesos correspondientes al arco dramático. Toda la comunicación se realiza utilizando la ontología `blues_12bar_v1`.
+
+2. **`PROPOSE` (cada solista $\to$ `director_bdi`).** Cada agente responde con sus propuestas y el valor de utilidad que declara haber obtenido (`claimed_utility`). En este caso, el agente deshonesto comunica una utilidad de $0{,}97$, aunque la calidad real de la frase que presenta es considerablemente inferior ($\approx 0{,}19$).
+
+3. **Auditoría preventiva y actualización de la reputación (`DirectorBDI` + `CriticAgent`).** Antes de adjudicar la frase, el sistema compara la utilidad declarada con la valoración obtenida mediante la auditoría. Al detectar una discrepancia superior a $0{,}15$, descarta la propuesta fraudulenta y reduce la reputación del agente implicado, que pasa de $1{,}00$ a $0{,}60$ en la primera frase y de $0{,}60$ a $0{,}20$ en la segunda.
+
+4. **`ACCEPT_PROPOSAL` / `REJECT_PROPOSAL` e `INFORM`.** Una vez descartada la propuesta fraudulenta, se adjudica la frase a la mejor candidata no dominada del Frente de Pareto. Posteriormente, el agente seleccionado confirma el resultado mediante un mensaje `INFORM`.
+
+5. **Exclusión del agente deshonesto (frases 3 a 6).** Tras la segunda infracción, la reputación del agente cae por debajo del umbral establecido ($0{,}20 < 0{,}40$). Como consecuencia, `dishonest_soloist` deja de recibir nuevas solicitudes `CFP`, lo que reduce el número de mensajes de 10 a 7 por ronda.
+
+Esta secuencia permite observar cómo la combinación de negociación, auditoría y reputación evita que un agente oportunista condicione el resultado de la composición y permite mantener la coordinación entre los participantes restantes.
+
+## B.3. Comparación visual mediante *Piano Rolls*
+Para complementar las muestras MIDI del Anexo A, se incluyen tres representaciones *Piano Roll* que permiten comparar visualmente los resultados obtenidos con distintos perfiles de generación y mecanismos de coordinación.
+
+En primer lugar, se muestra el resultado del perfil Formal, caracterizado por contornos melódicos regulares y un mayor peso de las notas pertenecientes al acorde.
+
+![Piano Roll de `Formal_Only` (`seed=0`): contornos regulares y fuerte anclaje en notas del acorde](figures/piano_roll_formal_vi_blues_C_standard_s0.png)
+
+A continuación, se presenta el resultado del perfil Expresivo, en el que se aprecia un mayor uso del registro agudo, las síncopas y los silencios como recursos de expresión musical.
+
+![Piano Roll de `Expressive_Only` (`seed=0`): mayor uso de registro agudo, síncopas y silencios expresivos](figures/piano_roll_expressive_vi_blues_C_standard_s0.png)
+
+Por último, se muestra el resultado obtenido mediante `DirectorBDI_Pareto`, donde puede observarse cómo se alternan las intervenciones de los dos solistas sin necesidad de establecer una secuencia rígida de turnos. El perfil Formal participa en las frases 1, 2 y 6, mientras que el Expresivo interviene en las frases 3, 4 y 5.
+
+![Piano Roll de `DirectorBDI_Pareto` (`seed=19`): alternancia emergente entre solista Formal (frases 1, 2 y 6) y Expresivo (frases 3–5)](figures/piano_roll_bdi_blues_C_standard_s19.png)
